@@ -86,15 +86,16 @@ Set these in `.env`. Secrets stay there and are never committed.
 
 ## Running it
 
-From the `planetai-node` folder in PowerShell (Git Bash rewrites `/app/...` paths, so turn that off first):
+From the `planetai-node` folder in PowerShell, through the wrapper (it runs the bash CLI in Git Bash with path
+rewriting off; see [WINDOWS.md](WINDOWS.md)):
 
 ```powershell
-$env:MSYS_NO_PATHCONV = "1"
-planetai status                       # is everything up
-docker compose ps
+.\planetai.ps1 status                 # is everything up
+.\planetai.ps1 cli doctor             # the full checks, each failure with its fix
 docker compose logs app --tail 50     # look for "singapore-nea" and "fire-smoke" lines
 docker compose restart app agent      # after a .env or pack change
-docker compose up -d --build app      # after a change under app/ (issue files, code)
+.\planetai.ps1 update                 # after merging upstream into this branch: backup, migrate, rebuild
+.\planetai.ps1 backup-schedule status # the nightly backup in Task Scheduler
 ```
 
 Then open http://localhost:8080. NEA feeds arrive a few at a time: the adapter requests at most 4 feeds per poll, waits

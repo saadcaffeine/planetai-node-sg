@@ -13,13 +13,24 @@
 
 # PlanetAI Singapore node
 
-> **This is a community fork of [fabcity/planetai-node](https://github.com/fabcity/planetai-node)**, run as `singapore-node` (v0.75.8) by [@saadcaffeine](https://github.com/saadcaffeine). The `singapore-node` branch carries the Singapore work on top of upstream; everything under the next heading is upstream's own README, unchanged.
+> **This is a community fork of [fabcity/planetai-node](https://github.com/fabcity/planetai-node)**, run as `singapore-node` (upstream v0.93.0) by [@saadcaffeine](https://github.com/saadcaffeine). The `singapore-node` branch carries the Singapore work on top of upstream; everything under the next heading is upstream's own README, unchanged.
 
 **What it adds**
 
-- **Singapore data packs:** NEA weather, air, UV, heat stress and dengue clusters (`packs/singapore-nea`); beach water quality (`packs/singapore-beach`); and 24 h fire and smoke counts from NASA FIRMS (`packs/fire-smoke`).
-- **Dashboard work:** a wall view with a faded island outline, beach, fire and haze rows, a resolution ladder with Fab City scale labels, a pause button, stage squares that navigate, "Seen it" and "I did this" for alerts, and tooltips and links that behave the same everywhere.
+- **Singapore data packs**, now wild packs kept outside this branch, in [saadcaffeine/planetai-singapore-packs](https://github.com/saadcaffeine/planetai-singapore-packs) and [fabcity/planetai-wild-packs](https://github.com/fabcity/planetai-wild-packs): NEA weather, air, UV, heat stress and dengue clusters (`singapore-nea`); beach water quality (`singapore-beach`); 24 h fire and smoke from NASA FIRMS (`fire-smoke`); and Smart Life room sensors through the Tuya Cloud API (`tuya-indoor`).
+- **Dashboard work:** the classic layout stays at `/` (upstream's doors at `?layout=doors`) because the Singapore wall lives there: a faded island outline with Marina Bay and the reservoirs cut out, the Johor and Riau shores, beach, fire and haze rows, "Seen it" and "I did this" for alerts.
+- **Core fixes found running it:** a pack's adapter keeps its state between polls (without it a pack that pages through feeds never gets past the first few), a secondary room that is drawn but is not the house's number, mesh texts forwarded to Telegram.
 - **The write-up:** [`docs/SINGAPORE_NODE.md`](docs/SINGAPORE_NODE.md) is the setup guide, the dashboard change log, the data credits and the to-do list, including what is still to be sent upstream.
+
+**Running on Windows with Docker Desktop**
+
+Upstream supports Windows only through WSL2. This node runs natively on Windows instead, with Docker Desktop for the containers and Git for Windows (Git Bash) for the `planetai` CLI, and the branch carries what that took. If you are setting up a PlanetAI node on a Windows PC, these may save you a few evenings:
+
+- [`planetai.ps1`](planetai.ps1), a PowerShell front door: `.\planetai.ps1 <command>` runs any `planetai` command through Git Bash with the settings it needs, and adds `backup-schedule`, which puts the nightly backup in Task Scheduler (Git Bash has no cron, so on Windows it never ran).
+- Fixes for paths Windows programs cannot read (`/tmp/...` handed to `curl.exe` and Windows Python, GNU `tar` taking `C:` for a host name), which had stopped the Reticulum bridge from updating and `planetai hello` from opening its pull request.
+- A list of what still breaks on Windows and why, with the fix for each: line endings in scripts that run inside Linux containers, a Docker volume path Git Bash rewrites, services and the LAN address that only know macOS and Linux.
+
+All of it is in [`docs/WINDOWS.md`](docs/WINDOWS.md). The parts that cost Linux and macOS nothing are being proposed upstream.
 
 **Run it**
 
@@ -29,7 +40,7 @@ cd planetai-node-sg
 docker compose up -d --build app
 ```
 
-Then follow [`docs/SINGAPORE_NODE.md`](docs/SINGAPORE_NODE.md): it lists the settings for `.env` (including the NEA key). For the FIRMS fire key and the act token, `planetai ui` prints the tokens it generates. Land outlines: URA Master Plan 2014 (Singapore Open Data Licence), geoBoundaries gbOpen (CC BY 4.0) and Natural Earth (public domain). Licence: Apache-2.0, as upstream.
+On Windows, from PowerShell in that folder: `.\planetai.ps1 start`, then `.\planetai.ps1 help`. Then follow [`docs/SINGAPORE_NODE.md`](docs/SINGAPORE_NODE.md): it lists the settings for `.env` (including the NEA key) and how to install the Singapore packs. For the FIRMS fire key and the act token, `planetai ui` prints the tokens it generates. Land outlines: URA Master Plan 2014 (Singapore Open Data Licence), geoBoundaries gbOpen (CC BY 4.0) and Natural Earth (public domain). Licence: Apache-2.0, as upstream.
 
 ---
 
@@ -108,7 +119,7 @@ sidebar, search and the API reference, built from this repository by `tools/buil
 docs/     getting a node running   START_HERE · PLATFORMS · REVIVE_A_LAPTOP · MAC_MINI · UPDATING · STORAGE · ARM64
           when it goes wrong       TROUBLESHOOTING
           what it can tell you     USE_CASES · sensors · DOMAINS · COVERAGE · PREFILL · GUI · MODELS
-          extending it             PACKS · PACK_IDEAS · DEVELOPING · SOURCES · SINGAPORE_NODE
+          extending it             PACKS · PACK_IDEAS · DEVELOPING · SOURCES · SINGAPORE_NODE · WINDOWS
           what is still owed       NEXT_RELEASE
           radios and reachability  NETWORKING · MESHTASTIC
           extending it             PACKS · PACK_IDEAS · SOURCES · DEVELOPING
