@@ -2558,13 +2558,20 @@ for k in ("name", "id", "place", "cell", "lat", "lon", "operator", "contact", "s
   local tmp; tmp="$(mktemp -d)"
   ( cd "$tmp" && gh repo fork fabcity/planetai-node --clone --default-branch-only -- --depth=1 -q >>"$LOG" 2>&1 ) \
     || fail "could not fork fabcity/planetai-node with gh. By hand: $edit"
-  local repo="$tmp/planetai-node" branch="hello-$name-$(date +%Y%m%d)" me; me="$(gh api user -q .login)"
+  # a fork made earlier may have been renamed (saadcaffeine/planetai-node-sg): gh clones it under its own name, so take
+  # the one folder the clone made rather than assuming planetai-node, and sync the fork by that name
+  local repo; repo="$(find "$tmp" -mindepth 1 -maxdepth 1 -type d | head -1)"
+  [[ -n "$repo" && -d "$repo/.git" ]] || fail "gh forked fabcity/planetai-node but cloned nothing into $tmp. By hand: $edit"
+  local fork; fork="$(basename "$repo")"
+  local branch="hello-$name-$(date +%Y%m%d)" me; me="$(gh api user -q .login)"
   # the fork's main is brought up to fabcity's first: a fork made weeks ago still holds the list as it was then, and a
   # pull request cut from it undoes every entry merged since (#365, 2 Nov 2026)
-  ( cd "$repo" && gh repo sync "$me/planetai-node" --branch main >>"$LOG" 2>&1 \
+  ( cd "$repo" && gh repo sync "$me/$fork" --branch main >>"$LOG" 2>&1 \
     && git fetch -q --depth=1 origin main >>"$LOG" 2>&1 && git checkout -qb "$branch" FETCH_HEAD ) \
-    || fail "could not bring your fork's main up to fabcity's (gh repo sync $me/planetai-node). By hand: $edit"
-  printf '%s' "$entry" | REMOVE="$remove" REG="$repo/registry.json" json '
+    || fail "could not bring your fork's main up to fabcity's (gh repo sync $me/$fork). By hand: $edit"
+  # Windows Python under Git Bash cannot open /tmp/...: give it the C:/... form of the path
+  local reg="$repo/registry.json"; command -v cygpath >/dev/null 2>&1 && reg="$(cygpath -m "$reg")"
+  printf '%s' "$entry" | REMOVE="$remove" REG="$reg" json '
 import os, re
 reg = json.load(open(os.environ["REG"]))
 old = next((n for n in reg["nodes"] if n.get("name") == d["name"]), {})
