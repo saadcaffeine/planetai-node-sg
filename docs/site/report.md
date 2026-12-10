@@ -1,5 +1,5 @@
 # The report
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The report is the node telling the household what the ground is doing, in their language, on a schedule. The node
 writes it itself, with SQL against its own tables, so a node with no model reachable anywhere still gets it. With
@@ -42,8 +42,11 @@ its owner and its unit, never as a bare number.
    engine has sent a heat event that is still open: "dangerously hot" only at `heat_danger` or a danger event
    (feels like 40 °C or more), otherwise "🌡️ It is hot inside." Else the worst indoor PM2.5 against 35 (unhealthy)
    and 15 (the clean line), said as unhealthy, middling or clean. Else that there is no sensor inside yet, so what
-   follows is the district and not the rooms. No number in it.
-2. **What happened, per room, with the local time.** Heat, at most two rooms: "In Kids and Living Room it has felt
+   follows is the district and not the rooms. No number in it. A community node has no rooms: it reads the air
+   outside, its own outdoor sensors first, else the public stations, and says "the air here" only when three or more
+   read alike. Otherwise it names the station, and it names one that reads worse than the rest. With none it says
+   no station here has sent an air reading yet.
+2. **What happened, per room, with the local time.** (A community node leaves out heat and every sentence about a room.) Heat, at most two rooms: "In Kids and Living Room it has felt
    past this house's heat line, 35 °C feels-like, since 14:47." (an `unusual` event is "hotter than usual", never
    past the line). Then each act alert with a threshold, one sentence per room, at most two: "Kitchen went past the
    US EPA's unhealthy level, 35.5 µg/m³, at 15:00; it is back under now." or "…, and is still past it." The lines
@@ -102,7 +105,7 @@ Everything the sheet was written from, as one JSON document, SQL only, most of i
 | `alerts` | the alerts in the window |
 | `open_act` | unanswered act alerts of the last 24 hours, at most five |
 | `open_events` | the event engine's open act events that were sent, with their rooms (on `ALERT_ENGINE=events` only) |
-| `sensors_quiet` | the house's own sensors that have gone quiet, never a survey such as the things it keeps |
+| `sensors_quiet` | the house's own sensors that sent a reading and have gone quiet, never a survey such as the things it keeps, and never a radio that has not sent yet |
 | `rho` | ρ now and a week ago |
 | `previous` | the last sent report |
 | `cells` | the Index cells, with what changed |
@@ -144,7 +147,7 @@ and whatever does not fit in one Telegram message is left for `/learned`.
 
 | | |
 |---|---|
-| `GET /report/latest` | the last report, always with the same keys: `schema` (`report-v0`), `id, ts, due_local, window_hours, depth, rung, text, sent, held_quiet, fallback_reason`, and `note`, which is null when a report exists and "no report yet; the first one lands at the next due hour" when none does. Open at `SHARE_LEVEL=open` |
+| `GET /report/latest` | the last report, always with the same keys: `schema` (`report-v0`), `id, ts, due_local, window_hours, depth, rung, text, sent, held_quiet, fallback_reason`, and `note`, which is null when a report exists and "no report yet; the first one lands at the next due hour" when none does. Open at `SHARE_LEVEL=open`, but a reader without a token gets `text` null on a community node, and for a report written before the node began keeping that text back |
 | `GET /report/bundle?hours=` | what it was written from; read-only or admin token |
 | `POST /report/now` | write one now and send it; admin token. Written without a `due_local`, so the scheduled one still happens |
 | `planetai report` · `report last` · `report every N` · `report at H` · `report level act`, `warn` or `info` | the same from the command line; `level` sets `ALERT_LEVEL`, what may interrupt between reports |
@@ -180,6 +183,10 @@ id, where the sheet may read it and a model may quote from it. Five ship:
 How to write one is on [Packs](packs.md).
 
 ## Where this leads
+
+This page is the household's report, to the keeper. The weekly report on the air, in the colours of Indonesia's air
+index, is [on Data and in Grafana](grafana.md#the-weekly-report), and the Place report, which a stranger may read on
+a community node, is on [Place](place.md).
 
 Between reports the node speaks only when a reading crosses a line: [alerts](alerts.md) is how it asks, and
 [channels](channels.md) is where the asking reaches people.

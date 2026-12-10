@@ -20,6 +20,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import h3
+
+import placewords
 from fastapi import APIRouter, HTTPException
 
 import packs
@@ -56,6 +58,13 @@ def scales(home: str) -> list[dict]:
         out.append({"k": k, "res": res, "km2": round(sum(h3.cell_area(c, unit="km^2") for c in cells), 1),
                     "cells": [{"id": c, "own": c == own, "ring": _ring(c)} for c in cells]})
     return out
+
+
+def territory(sc: list[dict]) -> list[dict]:
+    """A community node's territory at the house's grain: the 49 res-8 cells inside its seven res-7 cells, each with its
+    ring, so the Place door draws them without computing H3 (doors-placemap.js territoryCells)."""
+    com = next(s for s in sc if s["k"] == "community")
+    return [{"id": k, "ring": _ring(k)} for c in com["cells"] for k in sorted(h3.cell_to_children(c["id"], 8))]
 
 
 def home_cell() -> str | None:
@@ -344,6 +353,8 @@ def wall():
     centre = (clon, clat)
     now = datetime.now(timezone.utc)
     sc = scales(home)
+    if not placewords.is_house():       # a community node's Place door draws its territory cell by cell
+        next(s for s in sc if s["k"] == "community")["fine"] = territory(sc)
     city = [p for c in sc[-1]["cells"] for p in c["ring"]]
     frame = (min(p[0] for p in city), min(p[1] for p in city), max(p[0] for p in city), max(p[1] for p in city))
     on = {m["id"] for m in packs.manifests()}
@@ -399,6 +410,8 @@ def wall():
                                   empty=(None, None, None)) if hydro else (None, None, None))
     return {
         "home": home, "centre": [round(clon, 5), round(clat, 5)], "scales": sc,
+        # what the node is for (NODE_KIND): a community node opens at its own size and does not call itself a house
+        "house": placewords.is_house(), "own": placewords.own_scale(),
         "hours": {"buckets": [b.isoformat() if hasattr(b, "isoformat") else b for b in buckets],
                   **{k: hourly(rows, buckets, sid, m) for k, (sid, m) in HOURS.items()}},
         "stations": [{"lat": round(s["lat"], 3), "lon": round(s["lon"], 3), "pm25": hourly(rows, buckets, s["sensor_id"], "pm25")}

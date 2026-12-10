@@ -64,7 +64,9 @@ NAV = [
     ]),
     ("Alerts and ρ", [
         ("alerts", "docs/site/alerts.md"),
+        ("feeds", "docs/site/feeds.md"),
         ("channels", "docs/site/channels.md"),
+        ("reticulum", "docs/site/reticulum.md", "Reticulum"),
         ("report", "docs/site/report.md"),
         ("rho", "docs/site/rho.md"),
     ]),
@@ -76,6 +78,8 @@ NAV = [
     ("Dashboard", [
         ("dashboard", "docs/site/dashboard.md"),
         ("next-days", "docs/site/next-days.md"),
+        ("predict", "docs/site/predict.md"),
+        ("calibrate", "docs/site/calibrate.md", "Corrections"),
         ("place", "docs/site/place.md", "The Place door"),
         ("wall", "docs/site/wall.md"),
         ("design", "docs/site/design.md"),

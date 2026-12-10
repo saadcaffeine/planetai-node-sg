@@ -30,7 +30,7 @@ printf 'NODE_NAME=testnode\nNODE_CITY=bali\n' > "$r/.env"; rm -rf "$r/config"
 # the guide reads whether the packages import; give it stubs so the steps after the packages are what is tested
 mkdir -p "$t/stub/meshtastic" "$t/stub/paho/mqtt" "$t/empty"; : > "$t/stub/meshtastic/__init__.py"; : > "$t/stub/paho/__init__.py"; : > "$t/stub/paho/mqtt/__init__.py"
 g="$(PYTHONPATH="$t/stub" PLANETAI_ROOT="$r" python3 tools/radio.py)"
-grep -q '^Next: planetai meshtastic' <<<"$g" || { echo "  x with no broker the guide's next step must be the broker:"; echo "$g"; exit 1; }
+grep -q '^Next: planetai meshtastic --broker$' <<<"$g" || { echo "  x with no broker the guide's next step must be the broker:"; echo "$g"; exit 1; }
 printf 'NODE_NAME=testnode\nNODE_CITY=bali\nMQTT_PASS=x\nCOMPOSE_PROFILES=mqtt\n' > "$r/.env"
 g="$(PYTHONPATH="$t/stub" PLANETAI_ROOT="$r" python3 tools/radio.py)"
 grep -q '^Next: planetai radio init' <<<"$g" || { echo "  x with a broker and no fleet the next step must be init:"; echo "$g"; exit 1; }
@@ -69,7 +69,7 @@ echo "  ok   with the gateway running, the guide never offers its port for the n
 # `--fixed -8.8,115.1`: a south latitude starts with a minus, and argparse once took it for an option and stopped at
 # "expected one argument". Every radio in Bali has one (19 Oct 2026). Accepted, the command reaches its next question.
 # Python 3.12+ argparse accepts it already; node #1 runs Apple's 3.9, so the test puts 3.9's rule back first.
-for fx in "--fixed -8.81902,115.16736" "--fixed=-8.81902,115.16736" "--fixed -8.81902,115.16736,12"; do
+for fx in "--fixed -8.81791,115.17109" "--fixed=-8.81791,115.17109" "--fixed -8.81791,115.17109,12"; do
   # shellcheck disable=SC2086
   if PLANETAI_ROOT="$r" python3 - provision sensor "Mesh test" MTU $fx >"$t/out" 2>&1 <<'PY'
 import argparse, re, sys

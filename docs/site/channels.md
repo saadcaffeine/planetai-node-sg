@@ -1,5 +1,5 @@
 # Channels
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 A channel is how an alert leaves the node and reaches the people it is for. This page connects four of them. Two
 (Telegram and Reticulum) also carry the answer back, which is how an alert becomes a row in `actions` and, from
@@ -9,7 +9,7 @@ there, part of [ρ](rho.md).
 |---|---|---|---|---|
 | Telegram | every alert that reaches the floor; every report, the day's first with the morning memory; the bot's replies | yes | `/act <id> <words>`, and the buttons under an event or a rule's alert, when the bot runs | `planetai telegram` |
 | Meshtastic (LoRa mesh) | `act` alerts, first line only | no | no | `planetai meshtastic`, then `MESH_ALERTS=1` |
-| Reticulum (LXMF) | `act` alerts, full text | no | `act <id> [note]` | `planetai reticulum` |
+| Reticulum (LXMF) | `act` alerts, full text | no | `done <id>`, `not now <id>`, and for an event `doesn't fit e<id>`, with a note after the number | `planetai reticulum` |
 | Home Assistant | every alert, sent or not, and every report sent, as entity state | no (LAN) | no | `planetai homeassistant` |
 
 Telegram, the mesh and Reticulum are all reached from `notify()` in `app/channels.py`. Home Assistant is a pack,
@@ -58,11 +58,21 @@ both once it has announced itself (`TELEGRAM_BUTTONS=1`), and a keyboard Telegra
 still arrives.
 `/stack` answers from the node's own arithmetic, with no model.
 
+A community node asks nobody to act. Its bot answers anyone who messages it, with no model and no history, and
+`/act` and the alert buttons say that nothing is answered there. `/feeds` shows a card to switch feeds on or off
+(the weekly report, air, heat, waves, fire, rain and floods) and to pick English or Bahasa Indonesia, `/now` and
+`/week` send what the place reads now and the weekly report, and `/stop` removes the person. The keeper's own chats in
+`TELEGRAM_CHAT_IDS` get the same commands.
+
 ## Meshtastic, the LoRa mesh
 
 For sensors and alerts where there is no WiFi. One gateway radio with WiFi uplinks the mesh to an MQTT broker on
 the node, field radios carry a sensor on a battery, and a shelf radio paired to a phone receives alerts when the
 internet is down.
+
+A radio on the node's own USB can be the gateway instead, with no WiFi on it. `planetai radio` takes you through that
+step by step ([Radios](radios.md)); for alerts, do step 3 below without the node number. The steps here are for a
+gateway on WiFi.
 
 1. **Run `planetai meshtastic`.** It creates a broker user, starts the broker as the compose profile `mqtt`, and
    prints *Now the gateway radio (the ESP32 one), in the Meshtastic app* with every value to type: the LoRa region
@@ -74,8 +84,9 @@ internet is down.
    minutes)`, then `● packets arriving. Sensors seen so far:` and the mesh sensors it has. Each radio's telemetry
    is now readings under its own sensor, `msh-<its node id>`, with the name the radio gives itself. A radio's own
    temperature and pressure are its enclosure, not the street.
-3. **Turn on alerts back to the mesh.** Set `MESH_ALERTS=1` and `MESH_GATEWAY_NODE_NUM=<the gateway's node
-   number, decimal>` in `.env`, then `planetai restart`. Once the node has learned the mesh's root topic from an
+3. **Turn on alerts back to the mesh.** `planetai config set MESH_ALERTS 1`, or *Set up › Alerts*. A gateway on
+   WiFi also needs `planetai config set MESH_GATEWAY_NODE_NUM <the gateway's node number, decimal>`; a gateway on
+   the node's USB does not. Once the node has learned the mesh's root topic from an
    uplink, an `act` alert's first line goes out through the gateway, and `planetai logs` shows `mesh -> sent <n>
    bytes on <topic>`.
 
@@ -86,47 +97,11 @@ on [Radios](radios.md).
 
 ## Reticulum, LXMF
 
-**Read the licence before you turn it on.** The bridge installs `rns` and `lxmf`, which are under the
-[Reticulum License](https://github.com/markqvist/Reticulum/blob/1.5.4/LICENSE): MIT with two conditions, and not an
-open-source licence. You may not use them in a system that can purposefully harm people, or directly or indirectly
-in making a dataset to train an AI or machine-learning model. The node does neither. If you share the image you
-built, include that licence with it. What it means for the node is in
-[the decision record](https://github.com/fabcity/planetai-node/blob/main/docs/decisions/2026-10-23-reticulum-licence.md).
-
-The bridge has its own repository, [`fabcity/planetai-reticulum`](https://github.com/fabcity/planetai-reticulum), under Apache-2.0, so the node's own code never takes in `rns` or
-`lxmf`. It runs in its own container (compose profile `reticulum`) and gives the node an LXMF address that Sideband
-can message. It posts answers to `POST /actions` with `ACT_TOKEN`, and reads that token when its container is created, so run
-`planetai ui` first if the node has no `ACT_TOKEN` yet: it creates one.
-
-1. **Run `planetai reticulum`.** It downloads the bridge at the commit this release pins, builds it on this
-   machine, starts it and prints
-   `● this node's LXMF address: <address>`, then what to do in Sideband: add a TCP Client interface to this machine's LAN address on port 4242,
-   and start a conversation with the address above. A phone can now reach the node over Reticulum with no internet
-   in between.
-2. **Answer an alert.** Send `act 3 opened the windows`. The bridge records an `acted` row on alert #3 with the
-   actor `lxmf:<your hash>` and replies `recorded: you acted on #3`. Sent as `act 3` alone, the note is recorded as
-   `acted (via reticulum)`, because this path does not ask for words.
-3. **Receive alerts.** Copy your own LXMF address from Sideband's settings into `.env` as
-   `RETICULUM_ALERT_DESTINATIONS=<hash>[,<hash>]`, then run `planetai reticulum` again: the bridge reads the list
-   when its container is created, and `planetai restart` recreates only the app. `planetai logs reticulum` then
-   shows `bridge up: http :4243, announcing every 1800s, 1 alert destination(s), …` with your count. Every `act`
-   alert is delivered, full text, to each address. To check, run `planetai test-alert`: Sideband shows a message
-   from the node's address titled `planetai <NODE_NAME>`, with the whole test alert. If nothing arrives, `planetai
-   logs reticulum` says `no path to <hash> yet; is that client announced and reachable?`.
-
-The bridge does not read `.env`. It receives eight variables from `docker-compose.yml`: `LOG_LEVEL`, `NODE_NAME`,
-`NODE_API_URL`, `RETICULUM_CONFIGDIR`, `RETICULUM_DATA`, `RETICULUM_ALERT_DESTINATIONS`, `RETICULUM_ANNOUNCE_S`
-and `ACT_TOKEN`. The Telegram token, the admin token and the database password stay out of a process whose job is
-to speak to a radio mesh. The transport is TCP; an RNode LoRa interface is a commented block in
-`config/reticulum/config`, copied from the bridge's `config.tpl` the first time.
-
-Presence is separate and off by default: with `RETICULUM_PRESENCE=1` the bridge announces the node's name and a
-coarse H3 cell every half hour, at `RETICULUM_PRESENCE_RES` (3) and never finer than resolution 6, whatever the
-setting says, so an exact place never leaves. `GET /presence` is what the bridge reads to do it, and it answers at
-every sharing level for that reason.
-
-Node-to-node data over Reticulum (a district and a community node with no internet between them) is not built;
-[`SPEC.md`](spec.md) §6 says what would bring it in.
+Reticulum has its own page, [Reticulum](reticulum.md), with the steps and the checks. As a channel it works like the
+others: `planetai reticulum` gives the node an address, the node sends each `act` alert as a message to the addresses
+in Set up › Sharing › Reticulum alert addresses, and on a private node `done 3` sent back from one of them closes
+alert #3, as the buttons under a Telegram message would. With no
+internet between the phone and the node, over a LAN or a LoRa radio, it still works.
 
 ## Home Assistant
 
@@ -155,7 +130,7 @@ Telegram hello stay in English. The terminal is in English.
 ## What a house with no internet still gets
 
 A shelf radio paired to a phone receives the first line of every `act` alert over LoRa. Sideband receives the
-whole alert over LXMF and can answer `act <id>`. Home Assistant on the LAN keeps every entity current, and the
+whole alert over LXMF and can answer it, `done <id>`. Home Assistant on the LAN keeps every entity current, and the
 dashboard on a wall screen keeps drawing. The node keeps polling its LAN sensors, running its rules and writing its
 reports; only Telegram waits for the internet to come back.
 

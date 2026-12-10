@@ -1,5 +1,5 @@
 # The bot and the model ladder
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The bot adds conversation to a node. Somebody in the house asks "is the air bad right now?" on Telegram and gets an
 answer read from the node's own tools. Somebody says "I closed the windows" and the bot records it, in their words,
@@ -34,6 +34,10 @@ tools. A container with no `AGENT_MODEL` set asks for `qwen3:4b`. `planetai agen
 Containers on macOS get the CPU only, on Intel and Apple Silicon alike, and the model is the one place on the node
 where that matters.
 
+On a community node the bot works differently: anyone can subscribe to its feeds, no model answers a subscriber, and
+nobody answers its alerts. Its bot, and its answers, speak of the place outdoors and never mention an indoor sensor,
+a room or a house. [Feeds](feeds.md) has that, and the notes below are for a private node.
+
 ## What the model is given
 
 The loop hands the model 17 of the node's 21 MCP tools, the `read` ones and `act`. It cannot change a setting, run a
@@ -44,7 +48,7 @@ same 17, local, remote or online. A person driving an agent over the tailnet sti
 `act` needs the person's own words. The tool refuses `acted`, `done`, `ok` or another placeholder as the note and
 tells the model to ask.
 
-> **Gap in v0.92.0.** The bot's system prompt tells the model to "give the exact command from `maintenance`" for a
+> **Gap in v0.93.0.** The bot's system prompt tells the model to "give the exact command from `maintenance`" for a
 > task that needs the node's shell, and `maintenance` is one of the four tools the loop withholds. Asked to update or
 > back up the node, the bot cannot look the command up. The commands are in [The command line](cli.md).
 
@@ -68,7 +72,7 @@ URL is logged and ignored.
 The dashboard's ask pane walks the same ladder from the same settings, so one choice governs both; see
 [Ask the node](ask.md).
 
-> **Gap in v0.92.0.** The Model group's description in Set up, on the classic dashboard and on the doors, still reads
+> **Gap in v0.93.0.** The Model group's description in Set up, on the classic dashboard and on the doors, still reads
 > "The strongest one the node can reach is used." The default is `private`, and `/model` in Telegram prints the order
 > in force.
 
@@ -88,6 +92,9 @@ It gets up to eight rounds of tool calls at temperature 0.2, with the last six m
 as context. On the small local rung the model is told not to think aloud and its final answer is asked for as
 constrained JSON, because a 4B model otherwise narrates its reasoning. `<think>` blocks and Markdown are stripped
 before sending, since Telegram shows them raw.
+
+On a community node `/act` replies "This is a community node: it sends feeds, and nobody answers its alerts here.", and no alert carries
+answer buttons.
 
 A message from a chat not in `TELEGRAM_CHAT_IDS` is logged and not answered. The first one from each such chat since
 the loop started gets "This node answers its household only. To be added, ask whoever set it up to add this chat:

@@ -31,12 +31,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 import agent_loop
 import learn
 import packs
+import placewords
 import settings
 from tool_classes import TOOL_CLASS
 
@@ -72,7 +73,7 @@ class Scrub:
         coords = []
         for v in (lat, lon):
             if v:
-                # rounded and cut: -8.8190516 rounds to -8.82, and "-8.8190" in a text starts -8.81
+                # rounded and cut: -8.6472 rounds to -8.65, and "-8.6472" in a text starts -8.64
                 for head in {f"{float(v):.2f}", f"{int(float(v) * 100) / 100:.2f}"}:
                     coords.append(re.escape(head) + r"\d*")
         self.coords = re.compile("|".join(coords)) if coords else None
@@ -220,7 +221,7 @@ def wall_context(doc: dict, loc: str = "en", usual=(), forecast: dict | None = N
         f = {"today": L(v.get("title")), "so far": L(v.get("tagline"))}
         if v.get("state") != "context":            # land and the sea say themselves in their readouts
             for d, c in (v.get("stack") or {}).items():
-                if c and c.get("value") is not None:
+                if c and c.get("value") is not None and (d != "room" or placewords.is_house()):   # a community node has no rooms
                     f[WALL_WHERE.get(d, d)] = f"{_fig(c['value'], v.get('dp'), v.get('unit'))}, {_prov(c)}"
             line = v.get("line") or {}
             if line.get("value") is not None:
@@ -442,7 +443,15 @@ async def ask(body: AskBody, request: Request):
         raise HTTPException(404, "no model is set up on this node; `planetai agent local` sets one up")
     import main                                    # noqa: PLC0415 — main includes this router at the bottom of itself
     from issues import api as issues_api           # noqa: PLC0415
-    doc = await asyncio.to_thread(issues_api.issues_now)
+    stranger = main._stranger_on_community(request)
+    if stranger and body.prompt != "wall":
+        return JSONResponse(status_code=403, content={"error":
+            "a community node's questions are answered to a reader with a token only"})
+    if stranger:
+        # The public Wall still speaks: its own one-word ask, never the reader's words, from the issues a stranger
+        # reads (no indoor sensor in them), with no tools.
+        body.messages = [Msg(role="user", content="speak")]
+    doc = await asyncio.to_thread(*((issues_api.issues_now, request) if stranger else (issues_api.issues_now,)))
     try:
         # a room is the sensor's name (init.sql 0.61); the room and the platform's own name are looked for too
         names = [v for r in await asyncio.to_thread(main.q, "SELECT name, room, source_name FROM sensors")
@@ -463,7 +472,7 @@ async def ask(body: AskBody, request: Request):
         angles = wall_angles(ctx)
         angle = angles[WALL_NARR_TURN % len(angles)]
         WALL_NARR_TURN += 1
-        system = (agent_loop.WALL_SYSTEM + f" This time, start from {angle}."
+        system = (agent_loop.wall_system() + f" This time, start from {angle}."
                   + f"\n\nThe page's context:\n{_json(ctx)}")
     else:
         ctx = scrub.value(context(doc, loc, body.view, body.mode, body.focus, learn, os.getenv("NODE_VERSION", "")))

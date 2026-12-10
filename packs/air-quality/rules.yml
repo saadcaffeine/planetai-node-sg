@@ -12,6 +12,7 @@
 # level, 35.5 µg/m³", "this house's heat line, 35 °C feels-like"). The id and es wording of those line
 # clauses is ASSISTANT-WRITTEN.
 - id: indoor_pm25_high
+  community: false        # about rooms; a community node never speaks of them
   name: unhealthy air inside                  # what the household calls it (learn.alert_name); `line:` is the line the report names
   line: {value: 35.5, label: line_epa}
   level: act
@@ -33,6 +34,7 @@
     es: "😷 El aire dentro de {name} no es saludable ahora mismo — supera el nivel insalubre de la EPA de EE. UU., {line} µg/m³.\n\nHay partículas finas suficientes para afectar a personas con asma, a niños y a mayores, y para cansar a cualquiera en unas horas.\n\nEnciende el purificador si tienes uno. Antes de abrir una ventana, mira si fuera está mejor; muchas veces no lo está."
 
 - id: outside_worse_keep_shut
+  community: false        # about rooms; a community node never speaks of them
   name: dirtier air outside than in
   line: {value: 35.5, label: line_epa}
   level: act
@@ -70,6 +72,7 @@
     es: "🌫️ Fuera está peor que dentro en {name}.\n\nEl aire de la calle lleva más humo o polvo que tus habitaciones, y el edificio lo está dejando fuera. Abrir lo dejaría entrar.\n\nMantén ventanas y puertas cerradas hasta que el aire de fuera despeje."
 
 - id: inside_worse_ventilate
+  community: false        # about rooms; a community node never speaks of them
   name: smoke or dust inside
   line: {value: 15.0, label: line_who}
   level: act
@@ -119,9 +122,14 @@
     en: "🚨 The air outside at {name} is unhealthy for everyone — past the US EPA's level unhealthy for everyone, {line} µg/m³.\n\nThis is the level where healthy adults feel it too: a scratchy throat, tired eyes, a heavier chest with exertion. Burning season, most likely.\n\nClose up. Put off outdoor work and exercise. Keep children and anyone with asthma or a heart condition indoors."
     id: "🚨 Udara di luar di {name} tidak sehat untuk semua orang — melewati tingkat US EPA yang tidak sehat bagi semua orang, {line} µg/m³.\n\nDi tingkat ini orang dewasa sehat pun merasakannya: tenggorokan perih, mata lelah, dada berat saat bergerak. Kemungkinan musim bakar.\n\nTutup rumah. Tunda kerja dan olahraga di luar. Anak-anak dan penderita asma atau jantung tetap di dalam."
     es: "🚨 El aire fuera de {name} no es saludable para nadie — supera el nivel de la EPA de EE. UU. insalubre para todos, {line} µg/m³.\n\nA este nivel lo notan también los adultos sanos: garganta rasposa, ojos cansados, el pecho más pesado al esforzarse. Casi siempre es humo: quemas o calefacción.\n\nCierra todo. Aplaza el trabajo y el ejercicio al aire libre. Que los niños y quien tenga asma o problemas de corazón se queden dentro."
+  community:                # said by a community node, to a place, never to a household
+    en: "🚨 The air at {name} is unhealthy for everyone, past the US EPA's line of {line} µg/m³.\n\nAt this level healthy adults feel it too: a scratchy throat, tired eyes, a heavy chest when working hard. Burning season, most likely.\n\nOutdoor work and sport can wait. Children, older people and anyone with asthma or a heart condition are better inside."
+    id: "🚨 Udara di {name} tidak sehat untuk semua orang, melewati batas US EPA {line} µg/m³.\n\nDi tingkat ini orang dewasa sehat pun merasakannya: tenggorokan perih, mata lelah, dada berat saat bekerja keras. Kemungkinan musim bakar.\n\nKerja dan olahraga di luar sebaiknya ditunda. Anak-anak, orang tua, dan penderita asma atau jantung lebih baik di dalam."
+    es: "🚨 El aire en {name} no es saludable para nadie, supera la línea de la EPA de EE. UU. de {line} µg/m³.\n\nA este nivel lo notan también los adultos sanos: garganta rasposa, ojos cansados, el pecho pesado al esforzarse. Casi siempre es humo de quemas.\n\nEl trabajo y el deporte al aire libre pueden esperar. Niños, mayores y quien tenga asma o problemas de corazón, mejor dentro."
 
 # ---------------------------------------------------------------- something changed, even if nothing is unhealthy yet
 - id: indoor_spike
+  community: false        # about rooms; a community node never speaks of them
   level: warn
   cooldown_minutes: 90
   sql: |
@@ -150,6 +158,10 @@
     en: "📈 The outside air at {name} just got worse.\n\nA sudden rise like this is almost always burning nearby: leaves, rubbish, a field. It may pass in an hour or it may settle in for the evening.\n\nIf it keeps rising, shut the windows before it comes indoors."
     id: "📈 Udara luar di {name} baru saja memburuk.\n\nKenaikan mendadak seperti ini hampir selalu karena pembakaran di dekat sini: daun, sampah, ladang. Bisa lewat dalam sejam, bisa juga menetap sampai malam.\n\nKalau terus naik, tutup jendela sebelum masuk ke dalam."
     es: "📈 El aire fuera de {name} acaba de empeorar.\n\nUna subida tan rápida casi siempre es algo quemándose cerca: hojas, basura, un campo. Puede pasar en una hora o quedarse toda la tarde.\n\nSi sigue subiendo, cierra las ventanas antes de que entre."
+  community:                # said by a community node, to a place, never to a household
+    en: "📈 The air at {name} just got worse.\n\nA rise this quick is almost always something burning close by: leaves, rubbish, a field. It can pass in an hour or stay for the evening.\n\nIf it keeps climbing, people around here will want their windows shut."
+    id: "📈 Udara di {name} baru saja memburuk.\n\nKenaikan secepat ini hampir selalu karena ada yang dibakar di dekat sini: daun, sampah, ladang. Bisa lewat dalam sejam, bisa bertahan sampai malam.\n\nKalau terus naik, warga sekitar sebaiknya menutup jendela."
+    es: "📈 El aire en {name} acaba de empeorar.\n\nUna subida tan rápida casi siempre es algo quemándose cerca: hojas, basura, un campo. Puede pasar en una hora o quedarse toda la tarde.\n\nSi sigue subiendo, a la gente de la zona le conviene cerrar las ventanas."
 
 # ---- kinded rules: the event engine's (docs/SPEC_alerts.md §3). The old engine skips any rule with `kind:`. ----
 # The id and es strings below are ASSISTANT-WRITTEN.
@@ -231,3 +243,46 @@
     en: "Very unhealthy air at {name}: {value} µg/m³ PM2.5."
     id: "Udara sangat tidak sehat di {name}: PM2.5 {value} µg/m³."
     es: "Aire muy insalubre en {name}: {value} µg/m³ de PM2.5."
+
+# ---- for a community node's subscribers only (`feed_only`): nothing reaches a household from here.
+# Every outdoor station the node reads counts: its own kits and the public ones its sources fetch within its radius
+# (from `stats`), and its children's, which arrive as hourly means (from `readings_1h`, the newest bucket of the
+# last 2 hours). A model point never does, a room never does, and a reading marked private never does.
+# A child's station counts only when the child signs its pushes (`children.node_id` is set): a signing child sends
+# `indoor` with every row, and an older one did not, so its rooms were stored as outdoor. A child's station is never
+# named: when it is the worst, `worst_at` says "a neighbour's station".
+- id: air_unhealthy_around
+  level: info
+  cooldown_minutes: 1440
+  feed_only: true
+  sql: |
+    WITH kids AS (
+      SELECT s.name, h.mean, row_number() OVER (PARTITION BY h.sensor_id ORDER BY h.bucket DESC) AS newest
+      FROM readings_1h h JOIN sensors s ON s.sensor_id = h.sensor_id
+      WHERE h.metric = 'pm25' AND s.kind = 'child' AND NOT s.indoor AND h.mean IS NOT NULL
+        AND h.bucket > now() - interval '2 hours'
+        AND EXISTS (SELECT 1 FROM children c WHERE c.node_id IS NOT NULL
+                    AND left(h.sensor_id, length(c.name) + 1) = c.name || '/')
+        AND NOT EXISTS (SELECT 1 FROM sensors ps JOIN channel_roles pc ON pc.source = ps.source
+                        WHERE ps.sensor_id = h.sensor_id AND pc.metric = h.metric AND pc.role = 'private')),
+    o AS (
+      SELECT st.name, st.mean_1h, false AS child FROM stats st
+      WHERE st.metric = 'pm25' AND NOT st.indoor AND st.kind = 'sensor' AND st.mean_1h IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sensors ps JOIN channel_roles pc ON pc.source = ps.source
+                        WHERE ps.sensor_id = st.sensor_id AND pc.metric = st.metric AND pc.role = 'private')
+      UNION ALL
+      SELECT name, mean, true FROM kids WHERE newest = 1)
+    SELECT 'node' AS sensor_id, count(*) AS n,
+           count(*) FILTER (WHERE mean_1h > 55.5) AS over,
+           round(CAST(max(mean_1h) AS NUMERIC)) AS worst,
+           (SELECT json_build_object(
+                     'en', CASE WHEN child THEN 'a neighbour''s station' ELSE regexp_replace(name, '\s*\([^)]*\)\s*$', '') END,
+                     'id', CASE WHEN child THEN 'stasiun tetangga' ELSE regexp_replace(name, '\s*\([^)]*\)\s*$', '') END)
+            FROM o ORDER BY mean_1h DESC LIMIT 1) AS worst_at
+    FROM o
+    HAVING count(*) >= 2 AND percentile_cont(0.5) WITHIN GROUP (ORDER BY mean_1h) > 55.5
+  feed:
+    name: air
+    metric: pm25
+    en: "😷 The air around here is unhealthy: {worst} µg/m³ at {worst_at[en]}, {over} of {n} stations.\nPut off outdoor work and exercise; keep children inside."
+    id: "😷 Udara di sekitar sini tidak sehat: {worst} µg/m³ di {worst_at[id]}, {over} dari {n} stasiun.\nTunda kerja dan olahraga di luar; anak-anak tetap di dalam."

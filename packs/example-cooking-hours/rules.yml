@@ -1,6 +1,7 @@
 # A worked example of a data pack. Copy this folder to start your own.
 # Rule ids are namespaced automatically: this becomes `example-cooking-hours/post_cooking_summary`.
 - id: post_cooking_summary
+  community: false        # about rooms; a community node never speaks of them
   level: info
   cooldown_minutes: 1440
   sql: |

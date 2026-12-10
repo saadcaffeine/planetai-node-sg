@@ -13,7 +13,7 @@ if (typeof window !== 'undefined') window.PAI_AUTH = DOORS_AUTH;
    rooms and which /issues' asks stand in for. Asked without a token they are a 403 every time: noise in the node's log
    and the console, and nothing drawn. So a screen holding no token at all does not ask; it gets a stand-in 403 and
    each caller draws what it draws locked. With any token the page asks as before, and the node decides. */
-const DOORS_LOCKED = /^\/?(health\/sources|aggregates|actions|alerts|geo\/(planet|measure|rings|grid)|things|learned(?!\/place)|captures|species|household|machine|storage|place\/geojson|place\/maps|place\/marks|place\/cells|place\/reading|area)\b/;
+const DOORS_LOCKED = /^\/?(health\/sources|aggregates|actions|alerts|geo\/(planet|measure|rings|grid)|things|learned(?!\/place)|captures|species|household|machine|storage|place\/geojson|place\/maps|place\/marks|place\/cells|place\/reading|area|predict|calibrate)\b/;
 const doorsFetch = (p, init = {}) => !DOORS_TOKEN() && DOORS_LOCKED.test(p) ? Promise.resolve(new Response('{}', { status: 403 }))
   : fetch(p, { ...init, headers: { ...DOORS_AUTH(), ...(init.headers || {}) } });
 /* A wire time in the node's own zone (/health tz) as 'YYYY-MM-DDTHH:MM'. /health and /issues' as_of are written in
@@ -200,4 +200,23 @@ function declaredBand(x) {
     + (x.note ? `<details class="how"><summary>How this is read</summary><p class="in">${esc(x.note)}</p></details>` : '') + '</section>';
 }
 
-if (typeof module !== 'undefined') module.exports = { buildD, doorsLocal, doorsFetch, DOORS_LOCKED, WORDS, stateWord, kindWord };
+/* What kind of node this is, said beside its name at the top of every page (Tomas, 25 Nov 2026): private or community.
+   /health's kind is NODE_KIND; a district node reads as community until there are city nodes. */
+const nodeKind = kind => ['community', 'district'].includes(String(kind ?? '').toLowerCase()) ? 'Community node' : 'Private node';
+/* The nodes that send their hourly means to this one, from its sensors. A child's sensors are stored as <child>/<sensor>
+   (app/main.py, POST /aggregates), and a stranger reads them as home-N/outdoor-N named "a home nearby · …", so the part
+   before the slash is the node that sent them, and a stranger never learns its name. `silent` is the fewest minutes
+   since any of its sensors was heard (GET /stats), null when the screen has not been told. */
+function sendersOf(sensors, stats15 = {}) {
+  const by = new Map();
+  for (const s of sensors || []) {
+    if (s.kind !== 'child') continue;
+    const id = String(s.sensor_id).split('/')[0], g = by.get(id) || { id, label: /^a home nearby/.test(s.name || '') ? 'a home nearby' : id, sensors: 0, silent: null };
+    const quiet = Object.values(stats15[s.sensor_id] || {}).map(v => v && v[1]).filter(v => v != null);
+    g.sensors += 1; if (quiet.length) g.silent = Math.min(g.silent ?? Infinity, ...quiet);
+    by.set(id, g);
+  }
+  return [...by.values()];
+}
+
+if (typeof module !== 'undefined') module.exports = { buildD, doorsLocal, doorsFetch, DOORS_LOCKED, WORDS, stateWord, kindWord, nodeKind, sendersOf };

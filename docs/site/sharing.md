@@ -1,5 +1,5 @@
 # Sharing and security
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Read this page before you open the node to anyone else: a wall screen in the house, a phone, a neighbour's
 network, a parent node. It says what a reader without a token may see, which token opens what, what leaves the
@@ -45,7 +45,7 @@ There are two levels. `cell` and `means` are named in the setting's help and ref
 | level | a request with no token, from another machine, may read |
 |---|---|
 | `off` (default) | 11 paths and the static files: `/` and `/ui` (the dashboard shell), `/workbench` (the sensors workbench, a shell like `/ui`) and `/tester` (which sends you to it), `/health` with the centre of the node's resolution-8 cell, `/llms.txt`, `/settings` reduced to the layout and the sharing level, the daily CC BY 4.0 `/export`, `/presence`, `/nodes` (the programme's public list of nodes), `/offers` (what the household chose to lend or give), and anything under `/static/`. Everything else is refused with a sentence naming the setting. |
-| `open` | 45 paths and 5 prefixes: the `off` list, and `/sensors` and `/stats` (the household's own sensors at the point `/health` publishes, the rest to three decimals, metadata cut to the provenance keys), `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/frame.png`, `/earth/wall.png`, `/energy`, `/index/place`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, the ask pane's `/ask`, `/ask/status` and `/docs/search`, `/geo/cell` without the fields that place a cell relative to the node (`is_node`, `cells_from_node`, `ring_polar`, `children_polar`), `/learned/place` (what the node learned is usual for the outdoor sensors, never the house), `/wall` (the Wall's map, cut round the centre of the house's cell), and anything under `/exports/`, `/issues`, `/sources/` and `/ground/`. What a wall screen or a phone with no token needs. |
+| `open` | 47 paths and 5 prefixes: the `off` list, and `/sensors` and `/stats` (the household's own sensors at the point `/health` publishes, a model's or the map's row at the centre of its own cell, the rest to three decimals, metadata cut to the provenance keys), `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/frame.png`, `/earth/wall.png`, `/energy`, `/supply`, `/index/place`, `/report/latest`, `/weekly`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, the ask pane's `/ask`, `/ask/status` and `/docs/search`, `/geo/cell` without the fields that place a cell relative to the node (`is_node`, `cells_from_node`, `ring_polar`, `children_polar`), `/learned/place` (what the node learned is usual for the outdoor sensors, never the house), `/wall` (the Wall's map, cut round the centre of the house's cell), and anything under `/exports/`, `/issues`, `/sources/` and `/ground/`. What a wall screen or a phone with no token needs. |
 
 A refused request gets 403 and a sentence. For a path that `open` would answer it ends "Set SHARE_LEVEL to open in
 the dashboard's Set up view to let anything on your network read it." For a path no level opens it ends "No share
@@ -89,6 +89,10 @@ At every level, a screen without a token never reads what the house calls its ro
 it gets has the house's own labels swapped for neutral ones, "Room A" for a room and "Sensor 1" for a sensor's own
 name, the same on every route, so the page can still tell one room from another. The sentences of past alerts,
 written under the names of their day, are left out instead. A token reads the real names.
+
+A community node goes further for a stranger. It leaves out every indoor sensor, in any read, `/history`, `/series`,
+`/shape`, `/issues` and the stored export, gives no alert text and no `/report/latest` text from before it became
+one, and refuses `/ask` except for the Wall's paragraph. It answers 503 until it has read its indoor sensors once.
 
 ## What needs a token at every level
 
@@ -146,9 +150,10 @@ up never travels to a NAS or a remote. The node never logs the Telegram URL, bec
 | what | to whom | how exact |
 |---|---|---|
 | the node's position | `/health`, `/export`, and `/sensors` and `/stats` for the household's own sensors, to a reader without a token | the centre of the resolution-8 cell (about 500 m to an edge); this machine or a token gets three decimals |
-| hourly means and alert timestamps | a parent node, hourly, if `PARENT_API_URL` is set | values and timestamps; never where, never text, never who |
+| distances, bearings and nearest places | whoever may read the readings, `/observations` and `/nearby` | measured from the middle of the resolution-8 cell: whole km for fires, stations, labs and the sea, whole degrees for bearings, the nearest 100 m for the nearest school, clinic, market, place of worship and river. A reader without a token gets on `/nearby` only the stations every point of the cell would keep, and no audit |
+| hourly means and alert timestamps | a parent node, hourly, if `PARENT_API_URL` is set | the means of the outdoor sensors and each of their alerts' rule, level and times; the rooms' means and alerts only if you set `PARENT_INDOOR=on`; never where, never text, never who |
 | the daily export | anyone (CC BY 4.0) | your own sensors by role (`indoor-1`, `outdoor-2`), no raw rows, no chat ids, and nothing from a source whose licence is non-commercial, such as the Balearic grid mix from Red Eléctrica |
-| a presence announce | the Reticulum network, every half hour, only with `RETICULUM_PRESENCE=1` | the H3 cell rounded up to `RETICULUM_PRESENCE_RES` (3), with a floor of resolution 6 that no setting goes under |
+| a presence announce | the Reticulum network, every half hour, only with `RETICULUM_PRESENCE=1` | the H3 cell at `RETICULUM_PRESENCE_RES` (3), never finer than resolution 6 whatever the setting says |
 | the node's coordinates | Open-Meteo, for weather and the CAMS air model, with `OPENMETEO_ENABLED=1` | rounded to three decimals for the current weather and the current CAMS reading |
 | a request for the fab lab directory | gitlab.fabcloud.org (`MAKE_SOURCE=archive`) or api.fablabs.io (`live`), only with `MAKE_ENABLED=1` and `PACKS_ALLOW_CODE=1` | no coordinates: the whole directory comes down and the node works out the distances |
 | fires nearby | firms.modaps.eosdis.nasa.gov, at most every three hours, only with `FIRE_ENABLED=1` and `PACKS_ALLOW_CODE=1` | the name of a regional file; with `FIRMS_MAP_KEY`, a box `FIRE_REGION_KM` (150) round the node, to three decimals |
@@ -173,14 +178,17 @@ up never travels to a NAS or a remote. The node never logs the Telegram URL, bec
 | a question to the bot | an online model, only if you gave it a key and changed `AGENT_PREFER` from its default, `private` | the question and the tool results the model asked for |
 | a question in the dashboard's ask pane | the model Set up names: this machine, one on your network, or an online provider only with `AGENT_PREFER` set to `fallback` or `strongest` | the question and the page's own sentences and numbers, with no position, name or id; the node keeps no transcript |
 | an offer | anyone, while the `things` pack is on: `GET /offers` at every level, and the daily export | only a thing the household marked lend or give: its class, name, condition and count, at the node's own resolution-8 cell, with a link to the node's Telegram bot. Never a note, a photo, how often it is used or a point |
+| a forecast model's weights | huggingface.co, once, only when somebody runs `planetai models pull <name>` | a download of the model's `config.json` and `model.safetensors` at the revision the catalogue pins. huggingface.co sees this house's internet address and which model it asked for, and afterwards the models container runs offline |
 | raw readings | nobody | nothing |
+| a forecast of the node's own series | nobody: not the export, a parent or the report bundle, and no agent tool reads it | `GET /predict` answers a node token or this machine only |
+| the one line `predict` gives Next days | whoever can see Next days on this node | tomorrow's range for PM2.5 outside and how far off that forecast has been, with no sensor named, served with `GET /forecast` |
 | a `private` reading | nobody: not the export, a parent, the report bundle or any agent, and on this machine's raw routes only the admin token | it is used on the page, by rules and by cells; Home Assistant discovery, the household's own automation, still receives it |
 
 At `AGENT_PREFER=private`, the default, the ask pane's model is on this machine or your network and the
 conversation never leaves: a remote model at an address outside your network is not used. An online model is a choice somebody here makes in Set up, and the pane says so on every
 answer. A remote agent gets the MCP surface instead, which rounds, refuses and audits. See [Ask the node](ask.md).
 
-> **Gap in v0.92.0.** The `coast` pack, the `forecast` pack when `FORECAST_OPENMETEO=1`, and the first start's 92 days
+> **Gap in v0.93.0.** The `coast` pack, the `forecast` pack when `FORECAST_OPENMETEO=1`, and the first start's 92 days
 > of CAMS history send the node's full-precision coordinates to Open-Meteo; only the weather adapter in
 > `app/sources.py` and the `air-quality` pack's current reading round them. The first start also sends them to NASA
 > POWER and OSM Nominatim. The containers run as root.
@@ -201,7 +209,7 @@ you trust and to tell us if it happens twice.
 `planetai version` prints what this node trusts, and `planetai doctor` says whether the last update checked:
 
 ```
-planetai-node v0.92.0  ·  a Fab City project  ·  <name> @ <city>
+planetai-node v0.93.0  ·  a Fab City project  ·  <name> @ <city>
   updates signed by  fabcity  SHA256:OrUQK/jsjNjpei1U8B5tyuEWY36/gwYWXrgVF+5ycIY
 ```
 
@@ -216,10 +224,64 @@ stays red until a signed update. How to report a security problem is in [SECURIT
 Use Tailscale. `planetai mesh` joins the tailnet under the node's name, and your devices reach the node at its
 MagicDNS name, `<name>.<your-tailnet>.ts.net` (recorded as `MESH_NAME`), with no open port, encrypted by the
 tailnet. The node has no TLS of its own, so never put it behind a port forward, ngrok or a public reverse proxy.
-[Networking](networking.md) has the setup, and the self-hosted alternative to Tailscale's coordinator.
+The one public link a node may have is the one [below](#a-public-link-for-the-report-and-the-wall), and it opens
+named paths only. [Networking](networking.md) has the setup, and the self-hosted alternative to Tailscale's
+coordinator.
 
 There is no loopback-only level. On a network the household does not trust, keep `SHARE_LEVEL` at `off` and give
 tokens only to your own devices; the NAS pull, the phones, Home Assistant and MCP all read over the LAN.
+
+### A public link for the report and the Wall
+
+A community node can let anyone open its Place report, its weekly report and its Wall through Tailscale Funnel, which gives the node an
+`https://` address on the internet and passes on only the paths you name. Any other path gets `404 page not found`
+from Tailscale and never reaches the node. The three pages need `SHARE_LEVEL=open`, and at `open` that list of paths is
+all that keeps `/readings`, `/history`, `/exports`, `/ask` and `/settings` at home, so name these paths and no others.
+
+Do this on a community node only. On a home node `/issues` and `/issues/days` carry the household's rhythm ([the
+notes above](#share-level)), and a public link hands it to anyone.
+
+1. **Check the node may use Funnel.** On the node, `tailscale funnel status` answers without a policy error. If it
+   says the node is not allowed, give it the `funnel` attribute in your tailnet's access controls, in Tailscale's
+   admin console.
+2. **Open the paths on a free Funnel port.** Funnel listens on 443, 8443 and 10000; a hub keeps 443 for Reticulum.
+   Put your `APP_PORT` in place of `8080`:
+
+   ```bash
+   for p in /ui /static /health /nodes /weekly /wall /issues /sensors /stats /observations /cells /reach /rho /index/place /geo/cell /earth /ground/meta /ground/imagery /ground/vector /ground/glyphs /ground/wind /place/reading /forecast /nearby /energy /supply; do sudo tailscale funnel --bg --yes --https=8443 --set-path=$p http://127.0.0.1:8080$p; done
+   ```
+
+   Funnel passes a path and everything under it, so `/issues` also opens `/issues/fixtures`, which no page
+   reads. Shut it by mounting it on an empty folder:
+
+   ```bash
+   sudo tailscale funnel --bg --yes --https=8443 --set-path=/issues/fixtures /var/empty
+   ```
+
+   `tailscale funnel status` now lists 27 paths under `https://<name>.<your-tailnet>.ts.net:8443`. Tailscale treats a
+   path with and without a trailing slash as one mount, so `/issues/` would replace `/issues` and break the Wall.
+   A public link set up before the supply pack needs that one more path, `/supply`: run the loop again, or just its
+   last entry, and the report's water supply row reads on the public page.
+3. **Share the three pages.** The Place report is `https://<name>.<your-tailnet>.ts.net:8443/ui#place/report`, with
+   the picture of the place, its reading, the forecast and a button to save it as a PDF. The weekly report ends in
+   `/ui#data/report` and the Wall in `/ui#wall`. Put the address up to the port in `PUBLIC_URL` and the community
+   bot's weekly message ends with the Place report. `/ui` is the page `/` serves. `/` stays shut, because opening it would
+   open everything under it, which is the whole node.
+4. **Check it from outside.** On a phone off your Wi-Fi, the Wall draws, and `/readings`, `/history`, `/ask`,
+   `/settings` and `/issues/fixtures` each answer `404 page not found`.
+
+A stranger sees the node's whole page, with all its doors, and reads only what those paths answer, so the other doors
+have gaps where they would read a shut path. Under `/earth` the other earth pictures are open too, cut around the
+cell's centre like the Wall's. Each open path answers as it does at `open`. `/sensors` puts the
+household's own sensors at the cell's centre, and every row of a model or of the map at the centre of its own cell,
+so `/sensors` gives no position finer than the node's cell. A station keeps three decimals.
+
+When an update adds a read to the report or the Wall, the page shows a gap there until you add its path. To close the
+link, run `sudo tailscale funnel --https=8443 --set-path=<path> off` for each of the 27 paths. Never run `tailscale
+funnel reset` on a hub, because it takes the hub's Funnel down too.
+
+> **Careful.** On a Mac where Tailscale's app runs beside the node's own `tailscaled`, the plain `tailscale` command
+> talks to the app. Add `--socket=/var/run/tailscaled.socket` to each command above so it reaches the node's daemon.
 
 ## Where this leads
 

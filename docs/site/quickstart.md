@@ -1,5 +1,5 @@
 # Quick start
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 This page puts a node on a computer your lab or home already owns, in six steps and one sitting. Once it runs, the
 node reads its place every five minutes, keeps the raw readings on that machine, tells the people there when
@@ -22,7 +22,7 @@ curl -fsSL https://planetai.fab.city/install | bash     # four questions
 planetai status                                         # open a new terminal if planetai is not found
 ```
 
-The installer asks for a name, the place, what the node is for and whether you have a Smart Citizen kit. Type the
+The installer asks for a name, the place, what the node is for (a home, a business, a community or a district) and whether you have a Smart Citizen kit. A community or district node keeps its rooms private and asks nobody to act; `planetai role` changes that later. Type the
 town and pick the right match, because the place fixes the cell the node stands in, and a sensor counts as yours
 in that cell and the neighbours you claim on Place. If a Fab City Index place is within 150 km, the installer suggests
 it, and you keep it, pick another or say `none`; `planetai place` asks again later. Near the end it offers to fetch the map of your place: say `y`.
@@ -70,7 +70,7 @@ Two packs ask for a step of their own. `planetai run hydro fetch` downloads the 
 that it reads and deletes, and keeps under 100 KB. The `energy` pack says how much of the power on your grid is made
 from fossil fuels, and goes into `PACKS_ENABLED` and `NODE_ISSUES` where those name a list.
 
-Then switch off on Set up › Packs what does not fit your place: `coast` is for a node near the sea,
+`predict` and `calibrate` stay off until a model is pulled (`planetai models pull`) and a sensor pair is named. Then switch off on Set up › Packs what does not fit your place: `coast` is for a node near the sea,
 `open-data-health` for a city with a CKAN portal. `fire` stays off until `FIRE_ENABLED=1`, for the bandwidth. Below
 the packs is the wild list, written by other nodes, where **Install** shows who wrote a pack and what it reads before
 anything is fetched.

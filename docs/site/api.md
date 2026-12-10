@@ -1,5 +1,5 @@
 # HTTP API
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Every node exposes the same API on port 8080. The dashboard, the `planetai` command, the MCP tools, a NAS pulling backups, Home Assistant and a parent node are all clients of it, and none of them has a private path in. A request carries a token as `Authorization: Bearer <token>` or carries nothing, and the `SHARE_LEVEL` setting decides what a request with nothing may read.
 
@@ -19,7 +19,7 @@ A request is trusted when it comes from loopback or carries a household token: `
 | `act` | Loopback with no token; from anywhere else `ACT_TOKEN` or `ADMIN_TOKEN`. |
 | `children` | `AGGREGATE_TOKEN`, which a parent gives its children. It opens `POST /aggregates`, `POST /events`, `POST /place/maps/received` and `POST /place/photos/received` and nothing else. |
 
-The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers` and anything under `/static/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, and anything under `/exports/`, `/issues`, `/sources/` or `/ground/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
+The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers` and anything under `/static/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, and anything under `/exports/`, `/issues`, `/sources/` or `/ground/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
 
 Tokens travel in the `Authorization` header only, never in a query string, and are compared in constant time. `ADMIN_TOKEN` is in `.env`, the other three in settings, and `planetai ui` prints them. An optional `X-Agent` header names the caller; `PUT /settings` writes it to the ledger.
 
@@ -31,6 +31,7 @@ An untrusted caller gets less, in four ways:
 - Positions: nothing finer than the node's resolution-8 cell: `/health` and `/export` carry its centre, the household's own sensors in `/sensors`, `/stats` and `/issues` stand there (a child's at its own cell's centre), and other sensors are rounded to 3 decimals. `/earth` gives the cell's centre too, and cuts its pictures and numbers around it. `/forecast` carries the exact point and is `open`, while `/place/geojson` and most `/geo/` routes are `token`.
 - Private values: a channel a pack declares `private`, such as the counts of what a home keeps, is in `/readings`, `/history`, `/series`, `/sparks` and `/observations` only for `ADMIN_TOKEN`, and in `/stats` for `ADMIN_TOKEN`, `ACT_TOKEN` or loopback. A request carrying `X-Agent` never gets one.
 - Who answered: the `actor` and `note` of every answer in `/issues` are null.
+- Indoor sensors on a community node: a request with no token and not from this machine never reads a room. Every JSON answer drops the indoor sensors, and the node answers 503 `{"error": "the node is starting; try again in a moment"}`, `/health` aside, until it has read its indoor sensors once. At `SHARE_LEVEL=open` such a request also reads `GET /place/reading` and `GET /supply`, which a house keeps to its own screens.
 
 Timestamps are ISO 8601 with an offset: `NODE_TZ` for what comes from the database, UTC for what the node stamps itself (`last_poll`, `generated`, `as_of`, `observed_at`).
 
@@ -44,7 +45,7 @@ The middlewares answer `{"error": "..."}`. A share-level 403 names the level and
 
 For a path no level opens it ends "No share level opens this one, so it always needs a token from anywhere but the node itself." `/mcp` without the admin token is 401 `{"error": "the agent surface needs Authorization: Bearer <ADMIN_TOKEN>"}`.
 
-Some routes are a pack's, served from `packs/<id>/routes.py`: `/forecast` (forecast), `/nearby` (nearby), `/index/place` (index), `/energy` (energy), `/earth`, `/earth/change.png`, `/earth/year.png` and `/earth/wall.png` (earth), `/earth/frame.png` (earth-engine), `/hydro` (hydro), every `/captures` route and `/species` (eyes), and `/things` and `/offers` (things). While its pack is off on the node, such a route answers 404 `{"detail": "the <pack> pack is off on this node"}`.
+Some routes are a pack's, served from `packs/<id>/routes.py`: `/forecast` (forecast), `/nearby` (nearby), `/index/place` (index), `/energy` (energy), `/predict` (predict), `/earth`, `/earth/change.png`, `/earth/year.png` and `/earth/wall.png` (earth), `/earth/frame.png` (earth-engine), `/hydro` (hydro), `/supply` (supply), `/calibrate` (calibrate), every `/captures` route and `/species` (eyes), and `/things` and `/offers` (things). While its pack is off on the node, such a route answers 404 `{"detail": "the <pack> pack is off on this node"}`.
 
 Handlers answer `{"detail": "..."}`. The token checks:
 
@@ -64,10 +65,10 @@ Access: public
 
 What every screen in the house polls. Answers at every `SHARE_LEVEL` and never makes an outbound request of its own.
 
-Returns `ok` (true once a poll has run), `node`, `node_id` (the short hash of this node's key, null without `NODE_KEY`), `node_key` (its public key, base64), `version`, `schema`, `uptime_s`, `lat`, `lon`, `position` (`cell` or `point`), `city`, `polls`, `last_poll`, `last_error`, `ingested`, `errors` (each loop's last error), `locale`, `tz`, `cell` (`{id, res, edge_m, caption}`, null before setup), `docs`, `mcp` and `llms`. With their features on it adds `mesh` (`MQTT_HOST`), `direct` (`MQTT_HOST` with the smartcitizen pack on), `reticulum` (`RETICULUM_URL`) and `release` (`{latest, current, newer, checked, asked}` from the hourly check, with `UPDATE_CHECK=on`). `schema` starts with `unreachable` when the database refuses the app, usually a wrong password after a reinstall; `planetai doctor` says why.
+Returns `ok` (true once a poll has run), `node`, `node_id` (the short hash of this node's key, null without `NODE_KEY`), `node_key` (its public key, base64), `version`, `schema`, `uptime_s`, `lat`, `lon`, `position` (`cell` or `point`), `city`, `place` (`PLACE_NAME`, the node's name when it is empty), `kind` (`NODE_KIND`, `home` when unset), `polls`, `last_poll`, `last_error`, `ingested`, `errors` (each loop's last error), `locale`, `tz`, `cell` (`{id, res, edge_m, caption}`, null before setup), `docs`, `mcp` and `llms`. With their features on it adds `mesh` (`MQTT_HOST`), `direct` (`MQTT_HOST` with the smartcitizen pack on), `reticulum` (`RETICULUM_URL`), `parent` (`PARENT_API_URL`: `{node, at, sensors}`, the node this one's hourly means went to, when, and how many sensors; `node` is the parent's own name, given only to a reader this node trusts and null before the first push) and `release` (`{latest, current, newer, checked, asked}` from the hourly check, with `UPDATE_CHECK=on`). `schema` starts with `unreachable` when the database refuses the app, usually a wrong password after a reinstall; `planetai doctor` says why.
 
 ```json
-{"ok": true, "node": "bayu-ungasan", "node_id": "cc5gqlek2e2rhfy6", "version": "v0.92.0", "schema": "0.66", "uptime_s": 86121,
+{"ok": true, "node": "bayu-ungasan", "node_id": "cc5gqlek2e2rhfy6", "version": "v0.93.0", "schema": "0.69", "uptime_s": 86121,
  "lat": -8.825, "lon": 115.159, "position": "cell", "city": "bali", "polls": 287,
  "last_poll": "2026-10-20T08:35:02+00:00", "errors": {}, "locale": "id", "tz": "Asia/Makassar",
  "cell": {"id": "...", "res": 8}, "docs": "https://planetai.fab.city/docs/", "mcp": "/mcp", "llms": "/llms.txt"}
@@ -88,7 +89,7 @@ Plain text for an agent handed the node's address: the purpose, the version, the
 ### GET /presence
 Access: public
 
-What the node announces about itself on Reticulum, read by the bridge container, which has no token. `{"enabled": false}` unless `RETICULUM_PRESENCE=1`, then `{enabled: true, node, cell, res, version, kind}`, with `cell` coarsened to `RETICULUM_PRESENCE_RES` (default 3, never finer than 6).
+What the node announces about itself on Reticulum, read by the bridge container, which has no token. `{"enabled": false}` unless `RETICULUM_PRESENCE=1`, then `{enabled: true, node, cell, res, version, kind, id}`, with `cell` coarsened to `RETICULUM_PRESENCE_RES` (default 3, never finer than 6).
 
 ### GET /nodes
 Access: public
@@ -122,7 +123,7 @@ The dashboard: the five doors by default, the older dashboard with `?layout=clas
 ### GET /workbench
 Access: public
 
-The sensors workbench, a reduced copy of `planetai.fab.city/sensors/` that the dashboard shows as the Data door's Workbench tab (`/#data/workbench`, with `/flash`, `/test` or `/network` after it for one view). It flashes the Bayu and the Meshtastic radios, tests a board over USB, and draws the network this node hears from its `/health`, `/sensors`, `/readings` and `/nodes`, asking for the token when a read is refused. It runs with no internet: the flasher comes from `/static/vendor/esp-web-tools/`, and the firmware from the node's own copy under `/static/firmware/`, which the node refreshes every six hours while it is online. Until the first copy is made, the firmware comes from where the site reads it. Opened on its own, as the site's Connect button opens it, the page goes to `/#data/workbench` at the same view. Browsers only open a USB port where they count the page as secure, so flashing and USB tests work at `http://localhost:8080/` on the node machine. From another laptop on the LAN they work once that laptop's Chrome trusts the node's address: open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, paste the address exactly as the browser shows it (`http://192.168.1.20:8080`), choose Enabled and relaunch. The page shows this step with its own address filled in. Why this and not https: `docs/decisions/2026-10-27-serial-on-the-lan.md`. 404 when the build does not ship it.
+On a community or district node, the sensors workbench; on a private node (`home` or `business`) it redirects to `planetai.fab.city/sensors/` (308). It is a reduced copy of `planetai.fab.city/sensors/` that the dashboard shows as the Data door's Workbench tab (`/#data/workbench`, with `/flash`, `/test` or `/network` after it for one view). It flashes the Bayu and the Meshtastic radios, tests a board over USB, and draws the network this node hears from its `/health`, `/sensors`, `/readings` and `/nodes`, asking for the token when a read is refused. It runs with no internet: the flasher comes from `/static/vendor/esp-web-tools/`, and the firmware from the node's own copy under `/static/firmware/`, which the node refreshes every six hours while it is online. Until the first copy is made, the firmware comes from where the site reads it. Opened on its own, as the site's Connect button opens it, the page goes to `/#data/workbench` at the same view. Browsers only open a USB port where they count the page as secure, so flashing and USB tests work at `http://localhost:8080/` on the node machine. From another laptop on the LAN they work once that laptop's Chrome trusts the node's address: open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, paste the address exactly as the browser shows it (`http://192.168.1.20:8080`), choose Enabled and relaunch. The page shows this step with its own address filled in. Why this and not https: `docs/decisions/2026-10-27-serial-on-the-lan.md`. 404 when the build does not ship it.
 
 ### GET /tester
 Access: public
@@ -137,12 +138,12 @@ The files the dashboard cannot inline, by name only; any other name is 404 `no s
 ### GET /static/vendor/esp-web-tools/{name}
 Access: public
 
-ESP Web Tools 10.4.0 (Apache-2.0), the workbench's flasher, kept in the node so it flashes offline. A flat file name in that one folder; anything else is 404.
+ESP Web Tools 10.4.0 (Apache-2.0), the workbench's flasher, kept in the node so it flashes offline. A private node answers 404. A flat file name in that one folder; anything else is 404.
 
 ### GET /static/firmware/{path:path}
 Access: public
 
-The node's copy of the firmware the workbench flashes: `meshtastic/` as `planetai.fab.city/sensors/firmware/meshtastic/` publishes it, each binary checked against that release's `SHA256SUMS`, and `bayu/` as Making Sense Bali publishes it. Refreshed every six hours while the node is online (not at all with `UPDATE_CHECK=off`), and an old build is deleted once nothing names it. A path outside the copy is 404.
+On a community or district node (a private node answers 404), the node's copy of the firmware the workbench flashes: `meshtastic/` as `planetai.fab.city/sensors/firmware/meshtastic/` publishes it, each binary checked against that release's `SHA256SUMS`, and `bayu/` as Making Sense Bali publishes it. Refreshed every six hours while a community node is online (a private node keeps no copy, and `UPDATE_CHECK=off` stops it everywhere), and an old build is deleted once nothing names it. A path outside the copy is 404.
 
 ### GET /static/fonts/jetbrains-mono-latin.woff2
 Access: public
@@ -156,7 +157,7 @@ These routes read what the node has measured, from the sensor list down to raw r
 ### GET /sensors
 Access: open
 
-Every sensor this node reads, its position, and where its numbers come from: `sensor_id`, `source`, `name`, `room`, `source_name`, `lat`, `lon`, `indoor`, `local`, `custody`, `kind`, `scale`, `cadence`, `meta`. An untrusted caller gets no `room` or `source_name`, a lab or a station only where every point of the node's res-8 cell would have kept it, with a lab's `distance_km` measured from the cell's middle, and `meta` cut to `licence`, `attribution`, `model`, `dataset`, `network`, `note` and `corrected`. A `facility` row, a fab lab, keeps its public description too.
+Every sensor this node reads, its position, and where its numbers come from: `sensor_id`, `source`, `name`, `room`, `source_name`, `lat`, `lon`, `indoor`, `local`, `custody`, `kind`, `scale`, `cadence`, `meta`. An untrusted caller gets no `room` or `source_name`, a lab or a station only where every point of the node's res-8 cell would have kept it, with a lab's `distance_km` measured from the cell's middle, and `meta` cut to `licence`, `attribution`, `model`, `dataset`, `network`, `note` and `corrected`. A `model` or `map` row stands, for that caller, at the centre of its own res-8 cell, which for a row taken at the node's own point is the point `/health` publishes. A `facility` row, a fab lab, keeps its public description too. An untrusted caller reads a child's sensors as `home-1/outdoor-1`, named `a home nearby · outdoor 1`, never the child's name or a kit number, and `/observations` names them the same way.
 
 ### PATCH /sensors/{sid}
 Access: admin
@@ -189,7 +190,7 @@ Rolling statistics per sensor and metric over 24 hours, for sensors only: `last`
 ### GET /observations
 Access: open
 
-The latest value of each slow source and metric, up to now (a forecast hour still ahead is not one), such as a city statistic, a model point or a survey: `sensor_id`, `metric`, `value`, `ts`, `name`, `kind`, `scale`, `local`, `cadence`, `meta`.
+The latest value of each slow source and metric, up to now (a forecast hour still ahead is not one), such as a city statistic, a model point or a survey: `sensor_id`, `metric`, `value`, `ts`, `name`, `kind`, `scale`, `local`, `cadence`, `meta`. A reader without a token gets `meta` cut as `/sensors` cuts it. The distances a pack keeps here are measured from the middle of the node's res-8 cell: whole km for fires, stations, labs and the sea, the nearest 100 m for `nearest_*_m` and `river_m`.
 
 ### GET /trust
 Access: open
@@ -210,6 +211,22 @@ Hourly means as aligned arrays: local indoor, everything outdoor, and the model 
 Access: open
 
 Hourly means per sensor, on the same buckets and parameters as `/series`. Returns `{hours: [bucket, ...], series: {sensor_id: [mean or null, ...]}}`.
+
+### GET /weekly
+Access: open
+
+The weekly sensor report, the same as the one in Grafana, for the Report tab in Data. `?metric=` (the node's own
+when left out, `pm25` first), `?sensors=` up to twelve ids separated by commas, `?bad=` and `?high=` the two lines
+(PM2.5 starts at 15 and 55, PM10 at 45 and 150: the WHO guideline and where ISPU turns unhealthy; any other metric at 15
+and 55), `?weeks=` 1 to 12 (8), `?wk=` the start of the week to summarise (the last complete week when left out or
+not in the window), `?lang=` `en` or `id`. Every answer has `{metric, metrics, sensors: [{id, label, source}], picked,
+bad, high, weeks, words, full_day, t0, t1, week_starts, wk, wk_complete, shareable, index, area, node, parts}`.
+`index` is the metric's ISPU breakpoints (PM2.5 and PM10) or null; `shareable` is true for a complete week of PM2.5 or
+PM10, and `unit` is the metric's unit where the node knows it (` µg/m³` for those two). `parts` is empty until a sensor is picked; then it holds `weeks`, `badweeks`, `daily`, `baddays`, `hours` and
+`days`, each as `{cols, rows}`, and the answer adds `summary` (each sensor's seven days of the chosen week, counted, bad,
+band and edge, its bad days, days counted, verdict, highest hour and worst day, and an overview) and `bad_source`
+(`who` when the bad line is the WHO's guideline for the metric, else `reader`). Without `ADMIN_TOKEN` only outdoor sensors are offered, by their
+names, and a sensor that is not offered gets 400 with the same answer whether it exists or not.
 
 ### GET /reach
 Access: open
@@ -266,7 +283,7 @@ The node asks and a person answers. Every client uses the same two routes, `GET 
 ### GET /alerts
 Access: open
 
-Alerts newest first, with the id `planetai act <id>` needs: `[{id, ts, rule_id, sensor_id, level, text, buttons, acted_at}]`. `buttons` is null, or the rows of buttons the rule asked with (`{text, value, stage, ask}` each, `text` and `ask` by locale). `?limit=` 0 to 1000 (default 50) and `?since_hours=` up to 2160 (0 is no bound). `acted_at` is the time of the first `acknowledged` or `acted` answer.
+Alerts newest first, with the id `planetai act <id>` needs: `[{id, ts, rule_id, sensor_id, level, text, buttons, acted_at}]`. `buttons` is null, or the rows of buttons the rule asked with (`{text, value, stage, ask}` each, `text` and `ask` by locale). `?limit=` 0 to 1000 (default 50) and `?since_hours=` up to 2160 (0 is no bound). `acted_at` is the time of the first `acknowledged` or `acted` answer. A reader without a token gets every alert with `text` and `buttons` null.
 
 ### GET /actions
 Access: token
@@ -290,7 +307,7 @@ A person closes the loop. From loopback it needs no token; from anywhere else `A
 | `acted` | Somebody did the thing. Counts for ρ and closes the alert |
 | `decided` | Somebody said what they would do. Moves nothing |
 
-An alert event is answered with `event_id` in place of `alert_id`: `{"event_id": 3, "stage": "dismissed", "actor": "made", "note": "ran the AC instead"}`. Done is `acted`, Not now `acknowledged`, Doesn't fit `dismissed`. Any other stage, or both ids, is 400, and an unknown alert or event is 404.
+An alert event is answered with `event_id` in place of `alert_id`: `{"event_id": 3, "stage": "dismissed", "actor": "made", "note": "ran the AC instead"}`. Done is `acted`, Not now `acknowledged`, Doesn't fit `dismissed`. Any other stage, or both ids, is 400, and an unknown alert or event is 404. A community node records no answer: a button, an event or any stage but `decided` is 409 `This is a community node: it sends feeds, and nobody answers its alerts here.`
 
 An alert that asked with buttons takes `{"alert_id": 12, "choice": "good", "actor": "ibu wayan", "note": ""}`, where `choice` is the `value` of one of its buttons. The button sets the stage, and a `stage` sent beside it is ignored. A `choice` the alert did not offer is 400, and an alert older than 72 hours is 409 `this question has closed`. Each person's choice on an alert is one row: a repeat press writes nothing, and a later note from the same person replaces the earlier one. The node derives `measured` itself (see [`/rho`](#get-rho)). With `DECISION_REQUIRED=1`, an `acted` post is 409 until the alert has a `decided` row. `actor` is cut to 80 characters and `note` to 500. Returns `{"ok": true}`.
 
@@ -318,7 +335,7 @@ Per rule, how many acts were followed by the condition stopping, and how long re
 ### GET /report/latest
 Access: open
 
-The last report the node wrote, sent or held: `{schema: "report-v0", id, ts, due_local, window_hours, depth, rung, text, sent, held_quiet, fallback_reason, note}`. Before the first, every key but `schema` and `note` is null.
+The last report the node wrote, sent or held: `{schema: "report-v0", id, ts, due_local, window_hours, depth, rung, text, sent, held_quiet, fallback_reason, note}`. Before the first, every key but `schema` and `note` is null. A reader without a token gets `text` null for a report written before the one-time cut recorded in `data_cuts`, or while none is recorded.
 
 ### GET /report/bundle
 Access: pull
@@ -337,7 +354,12 @@ What surrounds the node's own numbers: other people's stations, the forecast, th
 ### GET /nearby
 Access: open
 
-The ring of other people's stations around this node, from what is stored, so the page never waits on someone else's server. The stations come from every enabled pack that declares `stations:` (here `bali-air-dispatch`, within `BAD_RADIUS_KM`) and reported in the last 24 hours. Returns `{ring, stations, lowest, p25, median, p75, highest, nearest_km, mine, mine_sensors, radius_km, attribution, mine_minus_ring}`, each `ring` row with its `km`, `pm25` and `reporting`. `?audit=1` also asks each pack's archive for a verdict per station.
+The ring of other people's stations around this node, from what is stored, so the page never waits on someone else's server. The stations come from every enabled pack that declares `stations:` (here `bali-air-dispatch`, within `BAD_RADIUS_KM`) and reported in the last 24 hours. Returns `{ring, stations, lowest, p25, median, p75, highest, nearest_km, mine, mine_sensors, radius_km, attribution, mine_minus_ring}`, each `ring` row with its `km`, `pm25` and `reporting`. Every `km` is whole km from the middle of the node's res-8 cell. `?audit=1` also asks each pack's archive for a verdict per station. A reader without a token gets only the stations every point of the node's cell would keep, each at three decimals, with the ring's figures worked out from those, and `?audit=1` answers it 403.
+
+### GET /calibrate
+Access: token
+
+Each sensor a keeper put beside a better one in `CALIBRATE_PAIRS`, and whether the corrected number is shown. Returns `{state, rows, could}`. `state` is `off` while the setting is blank, with `rows` and `could` empty, and `ok` otherwise. Each row has `entry`, `sensor` and `reference` (`id`, `name`; the reference also has `own`, and `network`, `official` and `from_index` when it is a station), `metric`, `unit`, `metres` (null when either side has no coordinates), `since`, `until`, `measured` and `hour` (the sensor's latest finished hourly mean), `corrected`, `line` (`a`, `b`, `hours`), `paired_hours`, `last_paired`, `checked` (`days`, and the mean distance of the `measured` and the `corrected` hours over them), `shown`, `why` and `stuck` (`sensor` or `reference` while that side of an open pair has read one value for 24 hourly readings in a row, else null; such hours are not paired). `corrected` is filled only while `shown` is true. Otherwise `why.reason` is `refused` (with `test`: `unknown`, `not-a-sensor`, `sensor-is-station`, `no-channel` with the `source` that declares none, `indoor-outdoor` or `apart` with `metres`, and `side` when one side is at fault), `young`, `flat`, `measured-closer`, `not-a-tenth`, `withdrawn` (with `since`, the last day the two read together) or `no-hours`. An entry that does not parse is a row with only `entry`, `shown` and `why` (`malformed`, with `problem`). `could` lists pairs of this node's own outdoor sensors within 50 m of each other that nobody has named. Nothing is stored: it is worked out again on each call, it writes nothing, and a node that leaves the pack out of `PACKS_ENABLED` answers 404. [Corrections](calibrate.md) says what the numbers mean.
 
 ### GET /index/place
 Access: open
@@ -349,10 +371,22 @@ Access: open
 
 Official and model weather for this point, from `forecast-bmkg`, `forecast-om`, `forecast-cams`, `forecast-marine` and `forecast-gap`. `?hours=` 1 to 72 (default 24). Returns `{point, sources, hours, attribution, far_from_node, days, lines, openmeteo, schema}`, where `far_from_node` lists any source more than 10 km away (the sea is left out), `days` and `lines` are what [Next days](next-days.md) draws, and `schema` is `forecast-v0`. Without a token `point` is the middle of the node's res-8 cell (null before the node has a place) and each source's `km_from_node` is whole kilometres from that middle, so `far_from_node` is judged from it too; this machine and a token get the node's own point and distances from it.
 
+### GET /predict
+Access: token
+
+This node's own ambient series, forecast by the model the `predict` pack runs in its container, beside how often that beat repeating yesterday. Returns `{state, model: {name, revision, adapted}, origin, rows}`. `state` is `ok`, `off` (`PREDICT_MODEL` is blank, so no container is asked), `no-answer` (the container does not answer), `no-model` (none is pulled) or `young` (no series to show yet). `adapted` is always false. Each row is `{sensor, indoor, metric, unit, today, tomorrow, why}`, where `today` and `tomorrow` are `{low, high, model, naive, days, shown}`: `model` and `naive` are the mean absolute error of the model and of yesterday repeated over the `days` scored, the last 28 at most, a day counting with at least 12 measured hours; both are null when no day is scored. `low` and `high` are null unless the day is shown, which takes today's forecast, at least 7 scored days and `model` strictly below `naive`. `why` is null when a day is shown, otherwise `{reason: "naive-closer"}`, `{reason: "young", have, need}`, `{reason: "sparse"}` (old enough, but too many hours missing to forecast from) or `{reason: "waiting"}` (today's forecast is not made yet). In no share list: it answers only a node token or this machine. 404 when `PACKS_ENABLED` lists packs and `predict` is not one of them.
+
 ### GET /energy
 Access: open
 
 The synchronous grid behind this node's cells, as the `energy` pack last computed it: `{grid, kind, method, months, share: {low, high, value, now, stale, as_of}, bar, sources, today: {sun_kwh_m2, roof_kwh, use_kwh, measured, panel_kw}, household, attribution, counts: {plants, substations}, cells}`. `sources` lists the nearest substation, each plant of at least 1 MW and each link, on this grid only. Without the admin or act token (and for `X-Agent`) each source's `km` is whole kilometres from the middle of the node's res-8 cell, as `/wall` measures it, the substation is the one nearest that middle (none while the pack's result was computed for another res-8 cell, until its next poll), the sources are ranked by their distance from it before it is made whole, a source with no point has no `km`, sources carry no `lat`/`lon`, and `cells` is null; with it they are as measured and `cells` holds the node's seven res-8 cells with their outlines and the MW made in each. `household`, the house's latest W from Home Assistant, needs `ADMIN_TOKEN` itself. `today.sun_kwh_m2` is null when the forecast pack has no Open-Meteo sun for today, and then there is no roof. 404 while the `energy` pack is off.
+
+### GET /supply
+Access: open (on a house's own WiFi at `SHARE_LEVEL=open`; anyone at that level on a community node)
+
+Where this place's water comes from, as its keeper states it beside the water works on the public map: `{state, sources, works, counts, radius_km, attribution, fetched_at, hint}`. `state` is `none`, `stated` (sources, no works), `mapped` (works, no valid source) or `both`. A source is `{id, name, kind, holds, origin}`, where `origin` is null or `{how, name, km, basin}` and `how` is `stated` for a point the keeper typed (its `name` is null) or `mapped` for a water work found by its name, the one nearest the middle of the node's res-8 cell where several share it. `basin` is `same` when the origin lies in the basin that holds the middle of that cell, `other` in another basin the hydro pack holds, `beyond` outside them all, and null without the hydro pack or a cell centre. An entry that did not parse is `{entry, problem}` and only the keeper sees it. A work is `{kind, name, operator, km}`, nearest first, at most 40. `attribution` holds the map credit when works are kept and `Water supply as stated by the keeper of this node` when a valid source is stated. `hint` is `not stated: set SUPPLY_SOURCES on Set up` when nothing is stated, else null. Empty until the pack has fetched, never an error. 404 while the `supply` pack is off.
+
+Who gets which points. With the admin or act token, or from this machine, each `km` is measured from the node's own point with one decimal, and every work and origin carries its `lat` and `lon`; a request carrying `X-Agent` gets the answer below even with a token, and so does any request with `?reader=1`, which is how the printed report asks. Anyone else gets each `km` from the middle of the node's res-8 cell, as `/wall` measures it, in whole kilometres (null while the node has no place). On a community node that reader still gets the `lat` and `lon` of mapped works and mapped origins, never the point of a typed origin, which has no name either. On a house the points of works and origins go to the keeper alone. The keeper also sees an entry that did not parse, and when no entry parses `hint` is `not read: see the entries`. The pack reads the map around the middle of that cell, and its `supply_origin_km` figure on `/readings` is in whole kilometres from it, one a day. With no cell centre it reads no map and finds no named origin.
 
 ### GET /earth
 Access: open
@@ -436,12 +470,12 @@ Releases a claimed or held cell, `?actor=<who>`, with a `place` row in `actions`
 ### GET /place/reading
 Access: act
 
-The Place report's reading: what kind of place this is, and what is worth doing here. Returns `{facts_at, rules, written, written_at, by, state, refused, credits, can_write}`. `rules` is the node's own reading, worked out on every read: `{sections: [{id, heading, lines}], avenues: [{title, why, first_step, layer, action, signal, with}], blind: [{what, command, facts}]}`. An avenue's `layer` is one of the seven layers of the Fab City Full Stack, and its `action` is `Map and research`, `Experiment` or `Rethink`. `written` is the last text a model wrote that held, `{sections: {id: paragraph}, avenues}`, with `by` as `{model, where}`; with none, `written` is null and `by` is `"node"`. `state` is `none`, `writing`, `written` or `refused`, with the reason in `refused`. `credits` is the attribution of each pack the reading rests on. `can_write` is true for the admin token when a model on the house's network can write. Distances are whole kilometres and nothing in the answer is closer than the res-8 cell. Same access as `GET /place/cells`.
+The Place report's reading: what kind of place this is, and what is worth doing here. A community node at `SHARE_LEVEL=open` answers it to anyone, with `can_write` false; a house never does. Returns `{facts_at, rules, written, written_at, by, state, refused, credits, can_write}`. `rules` is the node's own reading, worked out on every read: `{sections: [{id, heading, lines}], avenues: [{title, why, first_step, layer, action, signal, with}], blind: [{what, command, facts}]}`. An avenue's `layer` is one of the seven layers of the Fab City Full Stack, and its `action` is `Map and research`, `Experiment` or `Rethink`. `written` is the last text a model wrote that held, `{sections: {id: paragraph}, avenues}`, with `by` as `{model, where}`; with none, `written` is null and `by` is `"node"`. `state` is `none`, `writing`, `written` or `refused`, with the reason in `refused`. `credits` is the attribution of each pack the reading rests on. `can_write` is true for the admin token when a model on the house's network can write. Distances are whole kilometres and nothing in the answer is closer than the res-8 cell. Same access as `GET /place/cells`.
 
 ### POST /place/reading
 Access: admin
 
-Asks a model on the house's network for the fuller text. Answers 202 with `{state: "writing", id}` at once and writes in the background, and `GET /place/reading` says when the text is written or refused. A second call while one is writing returns the same `id`. 409 with a sentence when no model on the house's network can write it. An online model is never asked, and neither is the small local one. The text is kept only when it has the five sections, four to six avenues in the frame, each resting on a figure, no person named, no quantity in words, no figure the node does not hold and no section that repeats the node's own reading.
+Asks a model on the house's network for the fuller text. Answers 202 with `{state: "writing", id}` at once and writes in the background, and `GET /place/reading` says when the text is written or refused. A second call while one is writing returns the same `id`. 409 with a sentence when no model on the house's network can write it. An online model is never asked, and neither is the small local one. The text is kept only when it has the five sections, four to six avenues in the frame, each resting on a figure, no person named, no quantity in words, no figure the node does not hold, no grade the findings do not give (dense, sparse, unplanned, unmet) and no section that repeats the node's own reading.
 
 ### POST /area
 Access: act
@@ -544,7 +578,7 @@ The forecast pack's Open-Meteo wind field over the node's square, hourly for the
 ### GET /wall
 Access: open
 
-Everything the Wall's map draws, in one read: `{home, centre, scales, hours, stations, island, roofs, lab, rivers, basin, river, grid, change}`. `home` is the node's res-8 cell and `centre` its middle, `[lon, lat]`.
+Everything the Wall's map draws, in one read: `{home, centre, house, own, scales, hours, stations, island, roofs, lab, rivers, basin, river, grid, change}`. `home` is the node's res-8 cell and `centre` its middle, `[lon, lat]`. `house` is false on a `community` or `district` node (`NODE_KIND`), and `own` is the size the node is, `community`, `city` for a district, or `base`, and the Wall opens there.
 
 - `scales`: the three node sizes, base, community and city, each `{k, res, km2, cells}`: the res-8 cell the node stands in and the six touching it, then the same at res 7 and res 6. Each cell is `{id, own, ring}`: `own` is true on the cell that holds the node, and `ring` is closed, its first point repeated at the end.
 - `hours`: the 24 hours `/issues` draws, as `buckets`, and for each hour the Open-Meteo wind (`wind_kmh`, `wind_from`) and the sea's wave direction and swell (`wave_from`, `swell_m`, `swell_s`). A direction is where it comes from, in degrees. `buckets` holds only the hours the node has rows for, so an hour with no row at all is missing from it, and the next value belongs to the hour after: read the timestamps, never count one slot per elapsed hour. A null is an hour that is in `buckets` with no reading of that series.
@@ -675,7 +709,7 @@ The Index cells this node can compute, in the `fci-cells-v0` row shape. Domain c
 ### GET /sources
 Access: open
 
-The network's registry of what can be measured, a pinned copy of `awesome-fabcity-data` in `data/sources/`; at v0.92.0, pin `d106bb8` with 296 entries. Filters `?pillar=`, `?scale=`, `?cell=`, `?pilot=`, `?wired=` and `?status=`, combined with AND. Returns `{registry, counts, count, sources}`, where `counts` gives every cell its `capable`, `reviewed` and `candidate` numbers (12, 17 and 63 over 19 cells at this pin). See [the source registry](sources.md). 503 when the registry is missing.
+The network's registry of what can be measured, a pinned copy of `awesome-fabcity-data` in `data/sources/`; at v0.93.0, pin `aae7fd7` with 304 entries. Filters `?pillar=`, `?scale=`, `?cell=`, `?pilot=`, `?wired=` and `?status=`, combined with AND. Returns `{registry, counts, count, sources}`, where `counts` gives every cell its `capable`, `reviewed` and `candidate` numbers (12, 17 and 66 over 19 cells at this pin). See [the source registry](sources.md). 503 when the registry is missing.
 
 ### GET /sources/{pillar}/{scale}/{slug}
 Access: open
@@ -730,7 +764,7 @@ This node's hourly means, newest first, without `private` channels: `[{bucket, s
 ### POST /aggregates
 Access: children
 
-A child pushes the hourly means of its own sensors, each row saying whether it is indoors.
+A child pushes the hourly means of its own outdoor sensors, and of its rooms only with `PARENT_INDOOR=on`, each row saying whether it is indoors.
 
 ```json
 {"schema": "aggregates-v0", "node": "bayu-ungasan", "scale": "community",
@@ -738,7 +772,7 @@ A child pushes the hourly means of its own sensors, each row saying whether it i
            "mean": 18.4, "min": 12.0, "max": 25.1, "n": 12, "indoor": false}]}
 ```
 
-The parent keeps each mean as one reading of sensor `<node>/<sensor_id>`, of kind `child`. Returns `{"accepted": <n>, "photo_asks": [...]}`, the photos this node asked that child for, each `{id, image, node, by, at}`. A parent cannot reach a home node, so this is how an ask goes down.
+The parent keeps each mean as one reading of sensor `<node>/<sensor_id>`, of kind `child`. Returns `{"accepted": <n>, "node": <this node's name>, "photo_asks": [...]}`, the photos this node asked that child for, each `{id, image, node, by, at}`. A parent cannot reach a home node, so this is how an ask goes down.
 
 ### POST /place/maps/received
 Access: children
@@ -779,11 +813,11 @@ push is pinned to the key it signs with. 404 when no child of that name is pinne
 ### GET /export
 Access: public
 
-One day of this node as open data under CC BY 4.0, for `?day=YYYY-MM-DD`: hourly means, the Index cells, the first line of each alert, ρ and, with the things pack on, the offers. Never raw readings, `private` channels, secrets or readings of a source whose licence is non-commercial, and the node's own sensors are named by role (`indoor-1`). `backup.sh` writes it every night to `exports/<node>/YYYY-MM-DD.json`.
+One day of this node as open data under CC BY 4.0, for `?day=YYYY-MM-DD`: hourly means, the Index cells, the first line of each alert (null for an alert raised before the one-time cut recorded in `data_cuts`, and for every alert while none is recorded), ρ and, with the things pack on, the offers. Never raw readings, `private` channels, secrets or readings of a source whose licence is non-commercial, and the node's own sensors are named by role (`indoor-1`), a child's as a home nearby (`home-1/outdoor-1`). `backup.sh` writes it every night to `exports/<node>/YYYY-MM-DD.json`.
 
 ```json
 {"schema": "export-v0", "node": "bayu-ungasan", "lat": -8.825, "lon": 115.159, "day": "2026-10-19",
- "version": "v0.92.0", "licence": "CC BY 4.0",
+ "version": "v0.93.0", "licence": "CC BY 4.0",
  "hourly": [{"t": "2026-10-19T00:00:00+08:00", "sensor": "indoor-1", "metric": "pm25", "mean": 11.2, "n": 12}],
  "alerts": [], "cells": [], "rho": {}, "offers": []}
 ```
@@ -837,6 +871,45 @@ Access: admin
 
 The MCP server over streamable HTTP at exactly `/mcp`, with `Authorization: Bearer <ADMIN_TOKEN>` on every call. Its tools call the API back on `http://127.0.0.1:8080`, as loopback. They are `status`, `health_check`, `sensors`, `context`, `readings`, `report_latest`, `report_now`, `report_bundle`, `learned`, `history`, `alerts`, `act`, `settings_get`, `settings_set`, `packs`, `cells`, `issues`, `series`, `export_day`, `run_pack_script` and `maintenance`. `act` refuses an empty note or a placeholder such as `done`. The [MCP page](mcp.md) describes each.
 
+## Subscribers
+
+A community node's bot keeps its subscribers here: a chat id, the feeds picked and a language, nothing else. Every route but the counts is a `POST` with the chat id in a JSON body `{"chat": "<id>"}`, never in a path or query string, and every route answers 409 `{"error": ...}` on a private node.
+
+### POST /subscribers/start
+Access: admin
+
+Adds the chat, with the weekly report ticked, or finds it already there. Returns the subscribe card: `{text, keyboard, lang}`, where `keyboard` is rows of `{text, callback_data}` and a ticked feed starts with a check mark.
+
+### POST /subscribers/toggle
+Access: admin
+
+`{"chat", "what"}` where `what` is a feed (`weekly`, `air`, `heat`, `waves`, `fire`, `rain`) or `lang:en` or `lang:id`. Flips the feed or sets the language and returns the card. Anything else leaves the row as it was.
+
+### POST /subscribers/stop
+Access: admin
+
+Deletes the chat's row. Returns `{text}`, the goodbye in the chat's language.
+
+### POST /subscribers/card
+Access: admin
+
+The card for a chat, or 404 when it is not a subscriber.
+
+### POST /subscribers/now
+Access: admin
+
+The newest line of each feed the chat picked, from today, or a fixed line. Returns `{text}`.
+
+### POST /subscribers/week
+Access: admin
+
+The latest weekly message in the chat's language, or a fixed line before the first Monday. Returns `{text}`.
+
+### GET /subscribers/counts
+Access: admin
+
+`{total, feeds: {weekly, air, heat, waves, fire, rain}}`, how many subscribers there are and how many picked each feed. No chat id.
+
 ## The ask pane
 
 The dashboard's pane asks the model in Set up → Model about what the page shows, and keeps nothing it was asked or answered. It changes nothing either: a write comes back as a proposal for the person to press. See [Ask](ask.md).
@@ -864,8 +937,8 @@ Each document that travels between nodes names its format in `schema`: `issues-v
 
 | To | When | What travels |
 |---|---|---|
-| `POST {PARENT_API_URL}/aggregates` | Hourly, with a parent set | The last 2 hours of hourly means of its own sensors, with `PARENT_TOKEN` |
-| `POST {PARENT_API_URL}/events` | Hourly, after an alert in the last 36 hours | Alert timestamps |
+| `POST {PARENT_API_URL}/aggregates` | Hourly, with a parent set | The last 2 hours of hourly means of its own outdoor sensors, and of its rooms only with `PARENT_INDOOR=on`, with `PARENT_TOKEN` |
+| `POST {PARENT_API_URL}/events` | Hourly, after an alert in the last 36 hours | Alert timestamps, a room's only with `PARENT_INDOOR=on` |
 | `POST {PARENT_API_URL}/place/maps/received` | Within a minute of a change to a map the household shared | The map's drawings, at their exact place, with their labels, notes and measures, and each photo's kind, note, words and day |
 | `POST {PARENT_API_URL}/place/photos/received` | Within a minute of somebody here answering an ask for a photo | The answer, and with a Send the photo's file, which lost its GPS when it came into this node |
 | Telegram | Each alert at or above `ALERT_LEVEL`, each report, once per newer release, and `getMe` once a day for the bot's name | The message, with `TELEGRAM_BOT_TOKEN` |

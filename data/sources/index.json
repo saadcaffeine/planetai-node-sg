@@ -26,7 +26,8 @@
       "airports",
       "trade-flows",
       "united-states",
-      "bts"
+      "bts",
+      "reading-r13"
     ],
     "upstream_listed_in": [],
     "url": "https://www.transtats.bts.gov/Tables.asp?QO_VQ=EEE"
@@ -476,7 +477,8 @@
       "business-registry",
       "local-economy",
       "business-density",
-      "spain"
+      "spain",
+      "reading-r6"
     ],
     "upstream_listed_in": [],
     "url": "https://opendata-ajuntament.barcelona.cat/data/api/action/package_show?id=cens-locals-planta-baixa-act-economica"
@@ -508,7 +510,8 @@
       "municipal-finance",
       "budget-execution",
       "open-budget",
-      "spain"
+      "spain",
+      "reading-r9"
     ],
     "upstream_listed_in": [],
     "url": "https://opendata-ajuntament.barcelona.cat/data/api/action/package_show?id=evolucio-despeses-per-capitols-i-articles"
@@ -600,7 +603,8 @@
       "budget-execution",
       "municipal-finance",
       "spending",
-      "united-states"
+      "united-states",
+      "reading-r9"
     ],
     "upstream_listed_in": [],
     "url": "https://data.boston.gov/dataset/checkbook-explorer"
@@ -835,7 +839,8 @@
       "employment-by-sector",
       "census",
       "japan",
-      "e-stat"
+      "e-stat",
+      "reading-r6"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -904,7 +909,8 @@
       "denue",
       "economic-census",
       "geocoded",
-      "establishments"
+      "establishments",
+      "reading-r6"
     ],
     "updated": "2026-09-10",
     "upstream_listed_in": [],
@@ -970,7 +976,8 @@
       "csv",
       "japan",
       "kamakura",
-      "timeseries"
+      "timeseries",
+      "reading-r9"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -1032,7 +1039,8 @@
       "municipal-finance",
       "montreal",
       "quebec",
-      "xlsx"
+      "xlsx",
+      "reading-r9"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -1091,7 +1099,8 @@
       "municipal-finance",
       "budget-execution",
       "open-budget",
-      "france"
+      "france",
+      "reading-r9"
     ],
     "upstream_listed_in": [],
     "url": "https://opendata.paris.fr/api/explore/v2.1/catalog/datasets?where=theme%3D%22Administration%20et%20Finances%20Publiques%22"
@@ -1154,7 +1163,8 @@
       "municipal-budget",
       "expenditure",
       "chile",
-      "comuna"
+      "comuna",
+      "reading-r9"
     ],
     "upstream_listed_in": [],
     "url": "https://presupuestoabierto.gob.cl/municipalities"
@@ -1187,7 +1197,8 @@
       "municipal-finance",
       "budget-execution",
       "open-budget",
-      "germany"
+      "germany",
+      "reading-r9"
     ],
     "upstream_listed_in": [],
     "url": "https://www.regionalstatistik.de/genesis/online?operation=statistic&code=71517"
@@ -1217,7 +1228,8 @@
       "municipal-finance",
       "budget-execution",
       "open-budget",
-      "france"
+      "france",
+      "reading-r9"
     ],
     "upstream_listed_in": [],
     "url": "https://data.rennesmetropole.fr/api/explore/v2.1/catalog/datasets?where=search%28%22budget%22%29"
@@ -1248,7 +1260,8 @@
       "municipal-finance",
       "sweden",
       "pxweb",
-      "scb"
+      "scb",
+      "reading-r9"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -1312,7 +1325,8 @@
       "firms",
       "municipality",
       "ajpes",
-      "slovenia"
+      "slovenia",
+      "reading-r6"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -1349,7 +1363,8 @@
       "siconfi",
       "budget-execution",
       "cofog-adjacent",
-      "ibge"
+      "ibge",
+      "reading-r9"
     ],
     "updated": "2026-09-10",
     "upstream_listed_in": [],
@@ -1440,7 +1455,8 @@
       "municipal-finance",
       "budget-execution",
       "open-budget",
-      "france"
+      "france",
+      "reading-r9"
     ],
     "upstream_listed_in": [],
     "url": "https://data.toulouse-metropole.fr/api/explore/v2.1/catalog/datasets?where=theme%3D%22Finance%22"
@@ -1793,7 +1809,25 @@
       "bali",
       "charlotte"
     ],
-    "reviews": [],
+    "reviews": [
+      {
+        "assisted_by": "Gemini",
+        "by": "Tomas Diez",
+        "checked": [
+          "licence",
+          "admin-code",
+          "vintage"
+        ],
+        "date": "2026-11-21",
+        "entry": "economic/community/overture-places",
+        "issue": 114,
+        "note": "Licence: Split across 12 providers, all permissive — 10 under CDLA-Permissive-2.0 (Meta 61.3M, BrightQuery 16.8M, Microsoft 5.9M, etc.), Foursquare (3.6M) under Apache-2.0, AllThePlaces (2.0M) under CC0-1.0. No OSM data, so no ODbL share-alike on Places alone; a node can read it and publish derived numbers. Caution: joining Places to Overture's divisions theme (ODbL) and republishing the joined database can trigger ODbL — join against BPS/Permendagri or local banjar polygons instead.\nAdmin codes (Bali): No Permendagri/BPS codes and no division_id. As of 2026-11-18.0, addresses[].country is normalized to ISO 3166-1 (ID) and addresses[].region to ISO 3166-2 (ID-BA for Bali), with unparseable regions set to null. Sub-province fields (locality, postcode) are freeform and sparse. Do not filter by region = 'ID-BA' alone — it silently drops Bali rows with null region and cannot split kabupaten/desa/banjar. Use a spatial point-in-polygon join on geometry against Bali boundaries.\nVintage and breaking changes: Monthly releases since Oct 2023; latest is 2026-11-18.0 (schema v2.0.0, 90.3M places; next 2026-12-16.0). Public S3/Azure buckets only keep the last two months, so resolve paths via STAC (catalog.json or latest.ddb). Schema v2.0.0 removed categories; query taxonomy and basic_category instead. Monthly GERS ID churn is ~6.6%.\nQuality and open checks: Overture documents duplicates, a high junk rate, and low property completeness (confidence filters junk but does not remove duplicates). Endpoint and field-fit are unticked because STAC/GeoParquet could not be queried for Bali rows from this environment and cells/economic-community.yaml was not fetched; run a DuckDB spatial query for Bali and check against minimum_indicators before promoting to live.\n",
+        "org": "Fab City",
+        "self_declared": false,
+        "territory": "Bali",
+        "verdict": "usable-with-caveats"
+      }
+    ],
     "scale": "community",
     "slug": "economic/community/overture-places",
     "status": "candidate",
@@ -1806,7 +1840,8 @@
       "amenities",
       "geoparquet",
       "overture",
-      "gers"
+      "gers",
+      "reading-r7"
     ],
     "upstream_listed_in": [],
     "url": "https://docs.overturemaps.org/guides/places/"
@@ -2369,7 +2404,8 @@
       "customs",
       "material-flow",
       "tonnes",
-      "chile"
+      "chile",
+      "reading-r5"
     ],
     "upstream_listed_in": [],
     "url": "https://datos.gob.cl/organization/servicio_nacional_de_aduanas"
@@ -2461,7 +2497,8 @@
       "bali",
       "indonesia",
       "bps",
-      "hs"
+      "hs",
+      "reading-r5"
     ],
     "upstream_listed_in": [],
     "url": "https://bali.bps.go.id/id/statistics-table/1/NDEjMQ==/-ekspor-provinsi-bali-menurut-kelompok-komoditas-utama--2017-2025.html"
@@ -2642,7 +2679,8 @@
       "cbs",
       "statline",
       "odata",
-      "iv3"
+      "iv3",
+      "reading-r9"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -2676,7 +2714,8 @@
       "manufacturing",
       "naics",
       "county",
-      "united-states"
+      "united-states",
+      "reading-r6"
     ],
     "upstream_listed_in": [],
     "url": "https://www.census.gov/programs-surveys/cbp.html"
@@ -2713,7 +2752,8 @@
       "msa",
       "boston",
       "census",
-      "xlsx"
+      "xlsx",
+      "reading-r5"
     ],
     "upstream_listed_in": [],
     "url": "https://www.census.gov/foreign-trade/statistics/state/index.html"
@@ -2750,7 +2790,8 @@
       "pernambuco",
       "recife",
       "isic",
-      "open-api"
+      "open-api",
+      "reading-r5"
     ],
     "upstream_listed_in": [],
     "url": "https://comexstat.mdic.gov.br/"
@@ -2784,7 +2825,8 @@
       "lander",
       "germany",
       "hamburg",
-      "xlsx"
+      "xlsx",
+      "reading-r5"
     ],
     "upstream_listed_in": [],
     "url": "https://www.destatis.de/DE/Themen/Wirtschaft/Aussenhandel/Publikationen/Downloads-Aussenhandel/statistischer-bericht-aussenhandel-2070100251125.html"
@@ -2818,7 +2860,8 @@
       "regions",
       "departements",
       "france",
-      "paris"
+      "paris",
+      "reading-r5"
     ],
     "upstream_listed_in": [],
     "url": "https://lekiosque.finances.gouv.fr/site_fr/regions/Region_index.asp"
@@ -2885,7 +2928,8 @@
       "tonnes",
       "eurostat",
       "europe-only",
-      "open-api"
+      "open-api",
+      "reading-r13"
     ],
     "upstream_listed_in": [],
     "url": "https://ec.europa.eu/eurostat/databrowser/view/avia_gooa/default/table"
@@ -2922,7 +2966,8 @@
       "maritime",
       "material-flow",
       "tonnes",
-      "eurostat"
+      "eurostat",
+      "reading-r13"
     ],
     "upstream_listed_in": [],
     "url": "https://ec.europa.eu/eurostat/web/transport/database"
@@ -2958,7 +3003,8 @@
       "manufacturing",
       "enterprises",
       "employment",
-      "nuts"
+      "nuts",
+      "reading-r6"
     ],
     "upstream_listed_in": [],
     "url": "https://ec.europa.eu/eurostat/web/structural-business-statistics"
@@ -3117,7 +3163,8 @@
       "value",
       "provinces",
       "catalonia",
-      "open-api"
+      "open-api",
+      "reading-r5"
     ],
     "updated": "2026-09-26",
     "upstream_listed_in": [],
@@ -3155,7 +3202,8 @@
       "interregional-trade",
       "tonnes",
       "catalonia",
-      "csv"
+      "csv",
+      "reading-r4"
     ],
     "upstream_listed_in": [],
     "url": "https://www.idescat.cat/pub/?id=cfm&lang=en"
@@ -3190,7 +3238,8 @@
       "exports",
       "sales-destination",
       "catalonia",
-      "csv"
+      "csv",
+      "reading-r5"
     ],
     "upstream_listed_in": [],
     "url": "https://www.idescat.cat/indicadors/?id=aec&n=15464&lang=en"
@@ -3543,7 +3592,8 @@
       "occitanie",
       "france",
       "region",
-      "m57"
+      "m57",
+      "reading-r9"
     ],
     "updated": "2026-09-09",
     "upstream_listed_in": [],
@@ -3708,7 +3758,8 @@
       "mrc",
       "region-administrative",
       "quebec",
-      "bas-saint-laurent"
+      "bas-saint-laurent",
+      "reading-r9"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -3740,7 +3791,8 @@
       "mamh",
       "cod-geo",
       "quebec",
-      "all-municipalities"
+      "all-municipalities",
+      "reading-r9"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -3777,7 +3829,8 @@
       "brazil",
       "siconfi",
       "regional-accounts",
-      "ibge"
+      "ibge",
+      "reading-r9"
     ],
     "updated": "2026-09-10",
     "upstream_listed_in": [],
@@ -3901,7 +3954,8 @@
       "partner-countries",
       "hamburg",
       "xlsx",
-      "ckan"
+      "ckan",
+      "reading-r5"
     ],
     "upstream_listed_in": [],
     "url": "https://suche.transparenz.hamburg.de/dataset?q=G_III_1_G_III_3"
@@ -4000,7 +4054,8 @@
       "airports",
       "material-flow",
       "tonnes",
-      "census"
+      "census",
+      "reading-r5"
     ],
     "upstream_listed_in": [],
     "url": "https://www.census.gov/foreign-trade/data/index.html"
@@ -4059,7 +4114,8 @@
       "mexico",
       "budget-execution",
       "cuenta-publica",
-      "state-government"
+      "state-government",
+      "reading-r9"
     ],
     "updated": "2026-09-10",
     "upstream_listed_in": [],
@@ -4166,7 +4222,8 @@
       "raster-10m",
       "cog",
       "sentinel",
-      "geospatial"
+      "geospatial",
+      "reading-r12"
     ],
     "upstream_listed_in": [],
     "url": "https://esa-worldcover.org/en/data-access"
@@ -4299,7 +4356,7 @@
   {
     "added": "2026-09-09",
     "api": "https://data-api.globalforestwatch.org",
-    "auth": "none",
+    "auth": "registration",
     "cell": "Environmental|Bioregion",
     "description": "WRI's Global Forest Watch data API serving the Hansen/UMD 30 m global\nforest change products - annual tree cover loss and 2000/2010 tree cover\ndensity - plus a large catalogue of third-party layers.\n",
     "feeds_cells": [
@@ -4778,7 +4835,8 @@
       "ademe",
       "sinoe",
       "france",
-      "departement"
+      "departement",
+      "reading-r1"
     ],
     "upstream_listed_in": [],
     "url": "https://www.data.gouv.fr/datasets/sinoe-r-chiffres-cles-dma-hors-gravats/"
@@ -4878,7 +4936,8 @@
       "retc",
       "sinader",
       "comuna",
-      "ckan"
+      "ckan",
+      "reading-r1"
     ],
     "upstream_listed_in": [],
     "url": "https://datosretc.mma.gob.cl/dataset/generacion-municipal-de-residuos-no-peligrosos"
@@ -4943,7 +5002,8 @@
       "eurostat",
       "urban-audit",
       "europe-only",
-      "open-api"
+      "open-api",
+      "reading-r1"
     ],
     "upstream_listed_in": [],
     "url": "https://ec.europa.eu/eurostat/databrowser/view/urb_cenv/default/table"
@@ -4979,7 +5039,8 @@
       "landfill",
       "catalonia",
       "municipal",
-      "socrata"
+      "socrata",
+      "reading-r1"
     ],
     "upstream_listed_in": [],
     "url": "https://analisi.transparenciacatalunya.cat/d/69zu-w48s"
@@ -5041,7 +5102,8 @@
       "csv",
       "japan",
       "kamakura",
-      "timeseries"
+      "timeseries",
+      "reading-r1"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -5251,7 +5313,8 @@
       "recycling",
       "paris",
       "france",
-      "opendatasoft"
+      "opendatasoft",
+      "reading-r1"
     ],
     "upstream_listed_in": [],
     "url": "https://opendata.paris.fr/explore/dataset/quantite-de-dechets-produits-et-tries-par-habitant-et-par-an/"
@@ -5449,7 +5512,8 @@
       "germany",
       "statistikamt-nord",
       "transparenzportal",
-      "xlsx"
+      "xlsx",
+      "reading-r1"
     ],
     "upstream_listed_in": [],
     "url": "https://suche.transparenz.hamburg.de/dataset/abfallentsorgung-in-hamburg-2024-teil-3-einsammlung-von-abfaellen"
@@ -5514,7 +5578,8 @@
       "ods",
       "annual",
       "defra",
-      "england"
+      "england",
+      "reading-r1"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -5858,6 +5923,42 @@
     "url": "https://microsoft.github.io/aurora/"
   },
   {
+    "added": "2026-11-25",
+    "api": null,
+    "assisted_by": "Claude Code",
+    "auth": "none",
+    "cell": "Environmental|Planet",
+    "description": "Daily global 2 m air temperature from 1940 and sea surface temperature from 1979 (60S-60N ocean and the\nNiño 1+2, 3, 3.4 and 4 boxes), from the ERA5 reanalysis, two days behind real time. Each chart downloads\nas a CSV with the 1991-2020 climatology and anomaly.\n",
+    "feeds_cells": [
+      "Environmental|Planet"
+    ],
+    "license": "CC-BY-4.0 (ERA5, Copernicus Climate Data Store); attribution to the Copernicus programme required",
+    "name": "Copernicus Climate Pulse (daily ERA5 global temperature and Niño indices)",
+    "notes": "VERIFIED 2026-11-25 (files, licence, update times). NOT READ for any place.\n\nFILES. FAQ 16 on the site says each chart downloads as a CSV from the button above it. The files sit\nat sites.ecmwf.int/data/climatepulse/timeseries/csv/{daily,monthly,annual}/, named\ntimeseries_era5_{t2m,sst}_{agg}_{region}.csv. 2 m temperature has one region, `global`. Sea surface\ntemperature has `60S-60N_ocean`, `nino12`, `nino3`, `nino34` and `nino4`. There is no directory\nlisting. Each file opens with a `#` header giving the region, the averaging (area-weighted by cosine\nof latitude), units and columns: the value, the 1991-2020 climatology and the anomaly against it.\nThe t2m files add an anomaly against 1850-1900, estimated by adding a fixed offset (0.88 degC for\n2025). The Niño files add a relative index. Daily files end in a status column, FINAL or\nPRELIMINARY. status/climpulse_status.json gives the latest day, month and year.\n\nUPDATES. FAQ 8: once a day, usually before 06:00 UTC, with data up to 2 days behind; the previous\nmonth on the 3rd, the previous year on 3 January. On 25 Nov 2026 the daily files ran to 23 Nov,\nwritten at 04:20 UTC, and only the last day was PRELIMINARY. Monthly ran to October 2026, annual to\n2025.\n\nLICENCE. The site states no licence of its own. The CDS catalogue record of its source dataset,\nERA5 hourly data on single levels (api/catalogue/v1/collections/reanalysis-era5-single-levels, DOI\n10.24381/cds.adbb2d47), gives CC-BY-4.0. The credits page asks every user for clear and visible\nattribution to the Copernicus programme and lists the DOIs to cite.\n\nWHAT IT DOES NOT CARRY. No grid and no place: one global air temperature mean, one 60S-60N ocean\nmean and four Niño boxes. The maps are rendered images (PNG and WebP) and carry no values. The\nanomalies are against 1991-2020, and this cell's minimum indicator names 1951-1980. Gridded ERA5\ncomes from the CDS with an account, 6 days behind (FAQ 17).\n",
+    "pillar": "environmental",
+    "pilot_relevance": [
+      "global"
+    ],
+    "places": [],
+    "reviews": [],
+    "scale": "planet",
+    "slug": "environmental/planet/copernicus-climate-pulse",
+    "status": "candidate",
+    "tags": [
+      "temperature-anomaly",
+      "sea-surface-temperature",
+      "enso",
+      "climate",
+      "era5",
+      "daily",
+      "csv",
+      "copernicus",
+      "c3s"
+    ],
+    "upstream_listed_in": [],
+    "url": "https://pulse.climate.copernicus.eu/"
+  },
+  {
     "adapter": "pack:terrain",
     "added": "2026-10-23",
     "api": "https://copernicus-dem-30m.s3.amazonaws.com/readme.html",
@@ -5924,6 +6025,37 @@
     "updated": "2026-09-23",
     "upstream_listed_in": [],
     "url": "https://edgar.jrc.ec.europa.eu/dataset_ghg2024"
+  },
+  {
+    "added": "2026-11-28",
+    "api": "https://files.ember-energy.org/public-downloads/generation/outputs/release_generation_yearly_global.csv",
+    "assisted_by": "Claude Code",
+    "auth": "none",
+    "cell": "Environmental|Planet",
+    "description": "Yearly electricity generation, capacity, emissions and demand for over 200 geographies, from 2000, one row\nper area, year and electricity source (fuels, aggregates such as Fossil, and demand).\n",
+    "license": "CC-BY-4.0 (Ember states \"released under a Creative Commons Attribution Licence (CC-BY-4.0)\"); credit Ember",
+    "name": "Ember Yearly Electricity Data (generation, capacity, emissions and demand by country)",
+    "notes": "VERIFIED 2026-11-28 (dataset page, file, licence, header). NOT READ for any city: it is a country table.\n\nPAGE. ember-energy.org/data/yearly-electricity-data/, read 28 Nov 2026, says \"Last Updated: 17 Nov 2026\"\nand that the data is updated twice a month, in the first and third weeks. It links the global CSV and a\nEurope-only CSV, and the methodology PDF at files.ember-energy.org/public-downloads/ember_electricity_data_methodology.pdf.\n\nFILE. files.ember-energy.org/public-downloads/generation/outputs/release_generation_yearly_global.csv\nanswered 200 on 28 Nov 2026 with no key, last-modified 17 Nov 2026, 16,149,377 bytes, 104,170 lines.\nHeader: Area, ISO 3 code, Year, Area type, Electricity source, Is aggregated source, Generation (TWh),\nGeneration YoY change (TWh), Generation YoY change (%), Share of generation (%), Share of generation YoY\nchange (% points), Capacity (GW), Emissions (MtCO2e), Emissions YoY change (MtCO2e), Emissions YoY change\n(%), Share of emissions (%), Emissions intensity (gCO2e/kWh), Continent, Ember region, EU member, OECD\nmember, G20 member, G7 member, ASEAN member. Area type is \"Country or economy\" or \"Region\"; regions have\nan empty ISO 3 code.\n\nFOSSIL SHARE. The rows with Electricity source \"Fossil\" and Is aggregated source True carry the share of\ngeneration from fossil fuels in \"Share of generation (%)\", in percent (0 to 100, three decimals). Read on\n28 Nov 2026: Indonesia 84.193 in 2025 (444.713 TWh), Spain 25.389 in 2025, France 5.107 in 2025. Ember's\ndataset page says its July 2026 format update made metrics columns and flagged aggregates in \"Is aggregated\nsource\"; its sentence \"one row per area, month and electricity source\" is the page's own and the file is yearly.\n\nLICENCE. ember-energy.org/creative-commons/, read 28 Nov 2026: \"Ember content is released under a Creative\nCommons Attribution Licence (CC-BY-4.0)\", and the site footer says the same of all content. The dataset page\nstates no other terms.\n\nWHAT IT DOES NOT CLAIM. A national figure for the country's whole generation, not for any city or grid inside\nit. The latest year differs by country. scripts/national_energy.py reads this file and writes\nsystems/energy/<iso3>.yaml.\n",
+    "pillar": "environmental",
+    "pilot_relevance": [
+      "global"
+    ],
+    "places": [],
+    "reviews": [],
+    "scale": "planet",
+    "slug": "environmental/planet/ember-yearly-electricity",
+    "status": "candidate",
+    "tags": [
+      "energy",
+      "electricity",
+      "generation",
+      "fossil-share",
+      "emissions",
+      "csv",
+      "ember"
+    ],
+    "upstream_listed_in": [],
+    "url": "https://ember-energy.org/data/yearly-electricity-data/"
   },
   {
     "added": "2026-09-09",
@@ -6047,6 +6179,38 @@
       "awesome-public-datasets"
     ],
     "url": "https://power.larc.nasa.gov/"
+  },
+  {
+    "added": "2026-11-21",
+    "api": null,
+    "assisted_by": "Claude Code",
+    "auth": "none",
+    "cell": "Environmental|Planet",
+    "description": "Public-domain world base map at 1:10m, 1:50m and 1:110m: coastlines, land, countries, admin-1 units,\nrivers, lakes, populated places and relief. Run by NACIS volunteers.\n",
+    "feeds_cells": [],
+    "license": "Public domain (Natural Earth terms of use)",
+    "name": "Natural Earth",
+    "notes": "VERIFIED 2026-11-21.\n\nLICENCE. naturalearthdata.com/about/terms-of-use: \"All versions of Natural Earth raster + vector map\ndata found on this website are in the public domain\" and \"No permission is needed to use Natural\nEarth.\" The repo's LICENSE.md (github.com/nvkelso/natural-earth-vector) repeats it and names\npersonal, educational and commercial use. The site footer's \"All rights reserved\" covers the\nwebsite, not the data. Some third-party inputs (JRC, Washington Post and others) were licensed to\nNatural Earth for building the base map; Natural Earth still releases the result as public domain.\n\nENDPOINT. No API. Direct zips from naciscdn.org and the GitHub repo, no account.\n\nALREADY IN THE NODE. planetai-node ships Natural Earth 1:110m land as\napp/static/vendor/world-land-110m.json (202 KB, via world-atlas), credited in NOTICE, for the Node\ndoor's world. It is a bundled file and no function reads it, so it has no `adapter` and stays\n`candidate`.\n\nVINTAGE. The latest release is v5.1.2 (13 May 2022), and the repo has had no release since. Boundaries\nare de facto, Natural Earth's own view, and names lag reality by that much.\n\nWHY NO CELL. A base layer feeds no indicator row. It is filed so the node's bundled data has an\nentry and a licence on record.\nWHAT IT DOES NOT CLAIM. A cartographic generalisation, not a survey. A 1:110m coast is drawn\nfor a world view and is kilometres off at city scale. Never measure areas or distances with it.\n",
+    "pillar": "environmental",
+    "pilot_relevance": [
+      "global"
+    ],
+    "places": [],
+    "reviews": [],
+    "scale": "planet",
+    "slug": "environmental/planet/natural-earth",
+    "status": "candidate",
+    "tags": [
+      "base-map",
+      "coastline",
+      "boundaries",
+      "vector",
+      "raster",
+      "public-domain",
+      "cartography"
+    ],
+    "upstream_listed_in": [],
+    "url": "https://www.naturalearthdata.com"
   },
   {
     "added": "2026-09-09",
@@ -6225,7 +6389,8 @@
       "arcgis",
       "nsdi",
       "bhutan",
-      "sentinel-2"
+      "sentinel-2",
+      "reading-r12"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -6361,6 +6526,78 @@
     "url": "https://wis2-gdc.weather.gc.ca/collections/wis2-discovery-metadata/items/urn:wmo:md:id-bmkg:surface-based-observations"
   },
   {
+    "added": "2026-11-21",
+    "api": "https://image.discomap.eea.europa.eu/arcgis/rest/services/Corine/CLC2018_WM/MapServer",
+    "assisted_by": "Claude Code",
+    "auth": "none",
+    "cell": "Environmental|Region",
+    "description": "Europe's reference land-cover inventory: 44 classes, 25 ha minimum mapping unit, for 1990 to 2018\nplus change layers. CLC+ Backbone adds a 10 m raster with 11 classes for 2018, 2021 and 2023. Run by the EEA.\n",
+    "feeds_cells": [
+      "Environmental|Region"
+    ],
+    "license": "Copernicus, Delegated Regulation (EU) 1159/2013: \"free, full and open\"; credit the source and state any modification",
+    "name": "CORINE Land Cover and CLC+ Backbone (Copernicus Land Monitoring Service)",
+    "notes": "VERIFIED 2026-11-21.\n\nLICENCE. land.copernicus.eu: \"Users are free to copy, distribute, transmit, and adapt the CLMS data as\nlong as the data source is given credit\", for \"any public or commercial organisation\". The data\npolicy cites Delegated Regulation (EU) No 1159/2013. Conditions: credit the source, say whether the\ndata were modified, and do not imply EU endorsement.\n\nENDPOINT. Two paths. (1) Full downloads and the CLMS API need a free EU Login account (machine tokens\nat /en/how-to-guides/how-to-download-spatial-data/how-to-create-api-tokens). CLC+ Backbone 2023 is\ndownloaded through WEkEO, which also needs an account. (2) EEA's public ArcGIS REST service answers\n`identify` with no login: image.discomap.eea.europa.eu/arcgis/rest/services/Corine/ lists CLC 1990 to\n2018 and the change layers. `auth: none` describes path 2.\n\nREAD 2026-11-21 through CLC2018_WM identify. Plaça de Catalunya (41.3870 N 2.1700 E): code 111,\ncontinuous urban fabric, in a polygon of 3,719.7 ha. Collserola (41.4200 N 2.1050 E): 312,\nconiferous forest, polygon 6,092.6 ha. Off the Barceloneta (41.3600 N 2.1900 E): 523, sea and ocean.\n\nCOVERAGE. EEA39 only (CLC 2018); CLC+ Backbone is EEA38 plus the UK. Nothing outside Europe: Bali,\nSantiago and Boston have no data. CLC 2018 (version 2020_20u1) is the latest. The 2024 update is\n\"scheduled for publication in Q1 2027\". Anything labelled CLC 2024 before then is premature.\n\nWHY THIS CELL. Environmental|Region asks for land under each land-use class in km2. CORINE is the\nEuropean source built for exactly that, with a nomenclature (agriculture, forest, artificial\nsurfaces) that answers land use rather than only cover.\nWHAT IT DOES NOT CLAIM. A 25 ha minimum unit merges everything smaller: a park inside urban fabric is\nurban fabric. Classes come from photo-interpretation, not a cadastre, so a class area is not tenure.\nA review should sum the classes inside one NUTS region and compare with ESA WorldCover.\n",
+    "pillar": "environmental",
+    "pilot_relevance": [
+      "barcelona"
+    ],
+    "places": [
+      "barcelona"
+    ],
+    "reviews": [],
+    "scale": "region",
+    "slug": "environmental/region/corine-land-cover",
+    "status": "candidate",
+    "tags": [
+      "land-cover",
+      "land-use",
+      "europe",
+      "eea",
+      "copernicus",
+      "vector",
+      "raster-100m",
+      "raster-10m",
+      "reading-r12"
+    ],
+    "upstream_listed_in": [],
+    "url": "https://land.copernicus.eu/en/products/corine-land-cover"
+  },
+  {
+    "added": "2026-11-21",
+    "api": "https://cds.climate.copernicus.eu/api",
+    "assisted_by": "Claude Code",
+    "auth": "registration",
+    "cell": "Environmental|Region",
+    "description": "Daily temperature, precipitation, pressure, humidity, wind and radiation on a 0.1 and 0.25 degree grid\nfrom 1950, interpolated from ECA&D station series. The EU, Norway, Switzerland, Iceland and UK subset is\nthe open one.\n",
+    "feeds_cells": [],
+    "license": "CC-BY-4.0 for the E-OBS_EU subset from the Copernicus CDS only; whole-Europe E-OBS and the ecad.eu copy are non-commercial (excluded)",
+    "name": "E-OBS_EU daily gridded observations (Copernicus C3S)",
+    "notes": "VERIFIED 2026-11-21 (licence and catalogue). NOT READ for any place.\n\nLICENCE. Split by geography and by distributor. The CDS licence \"E-OBS and E-OBS_EU product licences\"\nsays E-OBS_EU, \"the subset covering the EU area plus Norway, Switzerland, Iceland and the United\nKingdom\", is CC BY 4.0, and \"These data may be used for any purpose, including commercial use\". The\nwhole-Europe grid stays \"strictly for use in non-commercial research and education projects only\".\nThe same words govern every ECA&D station series and the NetCDF files on ecad.eu (ECA&D data policy,\n16 Sep 2019). Only the E-OBS_EU files fetched from the CDS pass. Accepting the CDS licence covers\nboth products at once, so it is easy to fetch the wrong one.\n\nENDPOINT. Copernicus CDS: a free account plus licence acceptance, then the cdsapi client. The\ncatalogue record (api/catalogue/v1/collections/insitu-gridded-observations-europe) answers without\na key: title \"E-OBS daily gridded meteorological data for Europe from 1950 to present derived from\nin-situ observations\", updated 2026-11-06. This machine holds no CDS key, so no grid was read.\n\nVINTAGE. v34.0e, released October 2026, runs to 30 June 2026. Land only, 25N to 71.5N, 25W to 45E.\nWind starts in 1980.\n\nWHY NO CELL. No cell's minimum indicators ask for a regional climate series today. It is filed for\nthe node: observed daily temperature back to 1950 at 0.1 degrees gives a European node a measured\n\"usual\" to set against its own sensors and forecasts.\nWHAT IT DOES NOT CLAIM. An interpolated grid, not a station. Where stations are sparse the grid\nsmooths extremes, and more than half of the input stations are not downloadable, so they cannot\nbe checked.\n",
+    "pillar": "environmental",
+    "pilot_relevance": [
+      "barcelona"
+    ],
+    "places": [],
+    "reviews": [],
+    "scale": "region",
+    "slug": "environmental/region/e-obs-eu",
+    "status": "candidate",
+    "tags": [
+      "climate",
+      "temperature",
+      "precipitation",
+      "gridded",
+      "daily",
+      "europe",
+      "copernicus",
+      "c3s",
+      "observations"
+    ],
+    "upstream_listed_in": [],
+    "url": "https://cds.climate.copernicus.eu/datasets/insitu-gridded-observations-europe"
+  },
+  {
     "added": "2026-11-05",
     "api": "https://www.eia.gov/electricity/data/eia923/xls/f923_2025.zip",
     "assisted_by": "Claude Code",
@@ -6387,7 +6624,8 @@
       "renewable-energy",
       "power-plants",
       "united-states",
-      "eia"
+      "eia",
+      "reading-r2"
     ],
     "upstream_listed_in": [],
     "url": "https://www.eia.gov/electricity/data/eia923/"
@@ -6501,7 +6739,8 @@
       "generation",
       "geospatial",
       "point-data",
-      "wri"
+      "wri",
+      "reading-r2"
     ],
     "upstream_listed_in": [],
     "url": "https://datasets.wri.org/dataset/globalpowerplantdatabase"
@@ -6532,7 +6771,8 @@
       "occitanie",
       "france",
       "region",
-      "energy-mix"
+      "energy-mix",
+      "reading-r2"
     ],
     "updated": "2026-09-09",
     "upstream_listed_in": [],
@@ -6565,7 +6805,8 @@
       "landsat",
       "raster-30m",
       "united-states",
-      "usgs"
+      "usgs",
+      "reading-r12"
     ],
     "upstream_listed_in": [],
     "url": "https://www.mrlc.gov/data"
@@ -6870,7 +7111,8 @@
       "procurement",
       "tenders",
       "transparency",
-      "spain"
+      "spain",
+      "reading-r9"
     ],
     "upstream_listed_in": [],
     "url": "https://opendata-ajuntament.barcelona.cat/data/api/action/package_show?id=perfil-contractant"
@@ -6901,7 +7143,8 @@
       "procurement",
       "contracts",
       "transparency",
-      "united-states"
+      "united-states",
+      "reading-r9"
     ],
     "upstream_listed_in": [],
     "url": "https://data.boston.gov/dataset/city-of-boston-contract-award"
@@ -7555,7 +7798,8 @@
       "procurement",
       "transparency",
       "public-contracts",
-      "france"
+      "france",
+      "reading-r9"
     ],
     "upstream_listed_in": [],
     "url": "https://opendata.paris.fr/api/explore/v2.1/catalog/datasets?where=search%28%22marches%22%29"
@@ -8268,6 +8512,38 @@
     "url": "https://analisi.transparenciacatalunya.cat/"
   },
   {
+    "added": "2026-11-21",
+    "api": "https://www.geoboundaries.org/api/current/gbOpen/",
+    "assisted_by": "Claude Code",
+    "auth": "none",
+    "cell": "Governance|Region",
+    "description": "Administrative boundaries for every country, ADM0 to ADM5, as GeoJSON, TopoJSON and shapefile, from\nWilliam & Mary's geoLab. Three release types: gbOpen, gbHumanitarian and gbAuthoritative.\n",
+    "feeds_cells": [],
+    "license": "Per file: read boundaryLicense. gbOpen mostly CC-BY-4.0 with ODbL and CC-BY-SA files; gbHumanitarian CC-BY-3.0-IGO; gbAuthoritative non-commercial (excluded)",
+    "name": "geoBoundaries",
+    "notes": "VERIFIED 2026-11-21.\n\nLICENCE. The front page says \"geoBoundaries datasets are provided under the CC BY 4.0 license\", but\nthat is the banner. Every API record carries its own `boundaryLicense`, which is the licence that\napplies. The api.html page itself says gbAuthoritative files (UN SALB) \"cannot be used for commerical\npurposes\": all 93 carry the UN SALB Data License, so they fail and are excluded. All 463\ngbHumanitarian files are CC BY 3.0 IGO and pass. gbOpen is not uniformly CC BY:\n- ODbL on about 225 files and CC BY-SA 2.0/3.0/4.0 on about 45, which carry share-alike;\n- five rest on permission by email (\"Other - Direct Permission\"): Oman ADM2, Solomon Islands ADM3 and\n  ADM4, Tuvalu ADM3 and Vanuatu ADM3. Do not use them;\n- one-offs to check before use: Pixabay licence (Taiwan ADM0), swisstopo, \"Other - Humanitarian\"\n  (Poland ADM0).\nThe GitHub repo's licence reads NOASSERTION, so a code licence is not available as a fallback either.\n\nENDPOINT. api/current/<gbOpen|gbHumanitarian|gbAuthoritative>/<ISO3|ALL>/<ADM0-5>/ returns JSON that\npoints at files on GitHub (wmgeolab/geoBoundaries). No key.\n\nREAD 2026-11-21. ESP ADM2 (gbOpen): 52 units, source INE, licence \"National Institute of Statistics\n(INE) Data License\", year represented 2018, built 12 Dec 2023. ESP ADM3: 8,205 units, CC BY 4.0. IDN\nADM2 (gbOpen): 519 units, source BPS / WFP / OCHA ROAP, CC BY 3.0 IGO, year 2020. Its simplified file\nholds \"Kota Denpasar\" as one ADM2 polygon.\n\nVINTAGE. The last tagged release is v6.0.0 (14 Sep 2023). Boundary merges still land in the repo\n(latest 1 Nov 2026). Years represented vary by country.\n\nWHY NO CELL. Boundaries are the frame other figures are summed in, not an indicator. A node can use\nthem to say which district and region a cell sits in.\nWHAT IT DOES NOT CLAIM. Not an official boundary unless the file's source is the national agency.\nCGAZ composites replace disputed areas using US State Department lines, which is a political choice.\n",
+    "pillar": "governance",
+    "pilot_relevance": [
+      "global"
+    ],
+    "places": [],
+    "reviews": [],
+    "scale": "region",
+    "slug": "governance/region/geoboundaries",
+    "status": "candidate",
+    "tags": [
+      "administrative-boundaries",
+      "adm0",
+      "adm1",
+      "adm2",
+      "geojson",
+      "polygons",
+      "github"
+    ],
+    "upstream_listed_in": [],
+    "url": "https://www.geoboundaries.org"
+  },
+  {
     "added": "2026-09-10",
     "api": "https://apis.datos.gob.ar/georef/api",
     "auth": "key-free-rate-limited",
@@ -8886,7 +9162,8 @@
       "cbs",
       "statline",
       "odata",
-      "neighbourhood"
+      "neighbourhood",
+      "reading-r11"
     ],
     "updated": "2026-09-11",
     "upstream_listed_in": [],
@@ -8924,7 +9201,8 @@
       "population",
       "city-statistics",
       "lau",
-      "sdmx"
+      "sdmx",
+      "reading-r11"
     ],
     "upstream_listed_in": [],
     "url": "https://ec.europa.eu/eurostat/web/cities"
@@ -9160,6 +9438,38 @@
     "url": "https://www.kontur.io/datasets/population-dataset/"
   },
   {
+    "added": "2026-11-21",
+    "api": "https://api.mobilitydatabase.org",
+    "assisted_by": "Claude Code",
+    "auth": "none",
+    "cell": "Social|City",
+    "description": "Catalogue of about 8,000 public transport and shared-mobility feeds (GTFS, GTFS Realtime, GBFS) in\nmore than 99 countries, run by MobilityData. It replaced TransitFeeds, which was deprecated in December 2025.\n",
+    "feeds_cells": [],
+    "license": "Catalogue metadata CC0-1.0; each feed under its agency's own licence (urls.license), and an empty field does not pass",
+    "name": "Mobility Database (MobilityData)",
+    "notes": "VERIFIED 2026-11-21.\n\nLICENCE. mobilitydatabase.org/terms-and-conditions (updated 23 Jan 2024): \"All metadata generated by\nMobilityData is licensed under CC0 1.0 Universal\" and \"Content within the feeds is licensed by their\nrespective data owners.\" The Apache-2.0 on the API and catalogs repos is a code licence. So the\ncatalogue passes, and each feed passes only when its own `urls.license` names an open licence. 3,107\nof the 8,000 feeds have that field empty, and others point at agency or vendor terms (Bird's GBFS\nagreement, bctransit.com, goswift.ly).\n\nENDPOINT. files.mobilitydatabase.org/feeds_v2.csv downloads with no login (`auth: none` describes this\npath). The REST API needs a registered account and a refresh token. Some feeds also want the agency's\nown key (`urls.authentication_type` 1 to 3).\n\nREAD 2026-11-21, feeds_v2.csv: 8,000 rows (4,709 GTFS, 2,017 GTFS-RT, 1,274 GBFS). Spain, matching\n\"barcelona\": 20 feeds. Bicing, Cooltra and Getaround GBFS are CC BY 4.0, and Donkey Republic is CC0.\nBird points at its own GBFS data agreement. The active AMB and TRAM GTFS feeds have an empty licence\nfield, so they do not pass from this catalogue. FGC points at its open-data portal. The TMB GTFS\nentry is marked deprecated. Indonesia: 6 feeds in the whole country, and the only one for Bali is an\ninactive Ubud shuttle. Bali has no usable transit data here.\n\nWHY NO CELL. No cell's minimum indicators ask for transit access today (\"access to services\" is a\nSocial|City category, not a row). It is filed for the node's Place door: stops and docks near a cell,\nfeed by feed.\nWHAT IT DOES NOT CLAIM. A catalogue, not the data. A listed feed is not a licensed feed, and a feed's\nschedule is not service actually run.\n",
+    "pillar": "social",
+    "pilot_relevance": [
+      "barcelona"
+    ],
+    "places": [],
+    "reviews": [],
+    "scale": "city",
+    "slug": "social/city/mobility-database",
+    "status": "candidate",
+    "tags": [
+      "transport",
+      "public-transport",
+      "gtfs",
+      "gtfs-rt",
+      "gbfs",
+      "bike-share",
+      "catalogue"
+    ],
+    "upstream_listed_in": [],
+    "url": "https://mobilitydatabase.org"
+  },
+  {
     "added": "2026-09-11",
     "api": null,
     "cell": "Social|City",
@@ -9250,10 +9560,42 @@
       "united-states",
       "fips",
       "demographics",
-      "housing"
+      "housing",
+      "reading-r11"
     ],
     "upstream_listed_in": [],
     "url": "https://www.census.gov/data/developers/data-sets/acs-5year.html"
+  },
+  {
+    "added": "2026-11-21",
+    "api": "http://api.geonames.org",
+    "assisted_by": "Claude Code",
+    "auth": "none",
+    "cell": "Social|Community",
+    "description": "Global gazetteer of about 13 million named places (towns, neighbourhoods, hills, rivers) with\ncoordinates, feature class, admin codes and population where known. Daily dumps per country.\n",
+    "feeds_cells": [],
+    "license": "CC-BY-4.0",
+    "name": "GeoNames",
+    "notes": "VERIFIED 2026-11-21.\n\nLICENCE. download.geonames.org/export/dump/readme.txt: \"This work is licensed under a Creative\nCommons Attribution 4.0 License\". geonames.org/export says the web services carry the same terms,\ncommercial use allowed, credit GeoNames. TRAP in the postal-code dump: GB_full is \"Royal Mail\ncopyright and database right 2022\", and the Chile, Ireland and Malta codes are cut back \"for\ncopyright reasons\". Leave postal codes out unless each country file is checked.\n\nENDPOINT. Dumps need no account: allCountries.zip (about 423 MB) and one zip per country, refreshed\ndaily, plus daily modification files. The web services (api.geonames.org) need a free registered\nusername on every request, with 10,000 credits a day and 1,000 an hour, and no SLA. `auth: none`\ndescribes the dumps, which is what a node should read.\n\nREAD 2026-11-21. ES.zip (3.3 MB) holds 87,391 features, 30,917 of them populated places (class P).\nID.zip (10.4 MB) holds 452,131 features, 258,056 populated places. Barcelona is geonameid 3128760,\n41.38879 N 2.15899 E, PPLA, population 1,686,208, modified 2026-05-20. Denpasar is 1645528,\n-8.65 115.21667, PPLA, population 670,210, modified 2026-06-10.\n\nWHY NO CELL. Names and points, not an indicator. It is useful to a node as an offline gazetteer: the\ncountry dump names what lies around a cell without a network call.\nWHAT IT DOES NOT CLAIM. Its population field is a single figure of unstated year and source\n(Barcelona's matches no INE year) and must never stand in for a census. It is volunteer-edited, so\nthe coordinates are points of reference, not boundaries.\n",
+    "pillar": "social",
+    "pilot_relevance": [
+      "global"
+    ],
+    "places": [],
+    "reviews": [],
+    "scale": "community",
+    "slug": "social/community/geonames",
+    "status": "candidate",
+    "tags": [
+      "gazetteer",
+      "place-names",
+      "points",
+      "admin-codes",
+      "population",
+      "daily"
+    ],
+    "upstream_listed_in": [],
+    "url": "https://www.geonames.org"
   },
   {
     "added": "2026-09-09",

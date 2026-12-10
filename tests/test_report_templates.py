@@ -218,6 +218,14 @@ CASES["dangerous heat"] = _b(open_act=[{"id": 9, "at": "2026-09-07T15:00:00+08:0
 CASES["a hot afternoon"] = _b(open_act=[{"id": 9, "at": "2026-09-07T15:00:00+08:00", "rule": "heat/heat_stress_now",
                                          "sensor_id": "sc-kitchen", "line": "🥵 It is dangerously hot"}])
 CASES["no sensor indoors"] = _b(now=[r for r in FIXTURE["now"] if not r["indoor"]], series=[], alerts=[], open_act=[])
+# the porch, the node's own outdoor sensor, in haze and in smoke: the headline a community node gives
+for _case, _v in (("haze on the porch", 20.0), ("smoke on the porch", 40.0)):
+    CASES[_case] = _b(now=[dict(r, mean_15m=_v) if r["sensor_id"] == "sc-porch" else r for r in FIXTURE["now"]],
+                      series=[], alerts=[], open_act=[])
+# three public stations reading alike: the one headline a community node gives for the whole place
+for _case, _v in (("three stations clean", 6.0), ("three stations in haze", 20.0), ("three stations in smoke", 40.0)):
+    CASES[_case] = _b(now=[dict(sensor_id=f"pub-{i}", name=f"Station {i}", metric="pm25", indoor=False, local=False,
+                                kind="sensor", mean_15m=_v + i) for i in range(3)], series=[], alerts=[], open_act=[])
 _swell = _b()
 for _o in _swell["observations"]:
     if _o["metric"] == "swell_height_m":
@@ -244,26 +252,29 @@ for _case, _c in (("the node stopped polling", {"check": "polled in the last 15 
                   ("a check the report has no words for", {"check": "something new", "fix": "`planetai doctor`"})):
     CASES[_case] = _b(sensors_quiet=[], alerts=[], open_act=[], health={"ok": False, "checks": [dict(_c, ok=False)]})
 
-seen_keys = set()
-for name, b in CASES.items():
-    for loc in ("en", "id", "es"):
-        s = report.sheet(b, loc)
-        assert s and s.strip(), f"{name}/{loc}: empty"
-        assert "{" not in s and "}" not in s, f"{name}/{loc}: unfilled placeholder\n{s}"
-        assert "None" not in s, f"{name}/{loc}: a None reached a household\n{s}"
-        assert "—" not in s, f"{name}/{loc}: a dash where the sentence should have been skipped\n{s}"
-        assert "  " not in s and not re.search(r"[ ]\n|\n[ ]", s), f"{name}/{loc}: loose whitespace\n{s!r}"
-        assert len(s.split()) <= 100, f"{name}/{loc}: {len(s.split())} words\n{s}"
-        assert s.split("\n\n")[-1] == report.T[loc]["ask"], f"{name}/{loc}: the invitation must be last"
-        assert s.strip()[0] not in "0123456789", f"{name}/{loc}: it opens with an emoji, not a number"
-        # one sign per report (design review, 14 Oct): the headline's, and no 👉 under it
-        assert sum(unicodedata.category(ch) == "So" and ch != "°" for ch in s) <= 1, f"{name}/{loc}: more than one sign\n{s}"
-        # a line is never a bare number: every figure carries its unit, and a time is a time
-        bare = re.findall(r"(?<![\d:.])\d+(?:\.\d+)?(?!\d|[:.]\d|\s*(?:µg/m³|°C|km))", s)
-        assert not bare, f"{name}/{loc}: a number with no unit {bare}\n{s}"
-        seen_keys |= {k for k, v in report.T[loc].items() if "{" not in v and v in s}
-    # the same bundle in three languages must be the same report, part for part
-    assert len({len(report.sheet(b, loc).split("\n\n")) for loc in ("en", "id", "es")}) == 1, f"{name}: shapes differ"
+seen_keys, _kind0 = set(), os.environ.get("NODE_KIND")
+for _kind in ("home", "community"):      # a community node's report passes every check a house's does
+    os.environ["NODE_KIND"] = _kind
+    for name, b in CASES.items():
+        for loc in ("en", "id", "es"):
+            s = report.sheet(b, loc)
+            assert s and s.strip(), f"{name}/{loc}: empty"
+            assert "{" not in s and "}" not in s, f"{name}/{loc}: unfilled placeholder\n{s}"
+            assert "None" not in s, f"{name}/{loc}: a None reached a household\n{s}"
+            assert "—" not in s, f"{name}/{loc}: a dash where the sentence should have been skipped\n{s}"
+            assert "  " not in s and not re.search(r"[ ]\n|\n[ ]", s), f"{name}/{loc}: loose whitespace\n{s!r}"
+            assert len(s.split()) <= 100, f"{name}/{loc}: {len(s.split())} words\n{s}"
+            assert s.split("\n\n")[-1] == report.T[loc]["ask"], f"{name}/{loc}: the invitation must be last"
+            assert s.strip()[0] not in "0123456789", f"{name}/{loc}: it opens with an emoji, not a number"
+            # one sign per report (design review, 14 Oct): the headline's, and no 👉 under it
+            assert sum(unicodedata.category(ch) == "So" and ch != "°" for ch in s) <= 1, f"{name}/{loc}: more than one sign\n{s}"
+            # a line is never a bare number: every figure carries its unit, and a time is a time
+            bare = re.findall(r"(?<![\d:.])\d+(?:\.\d+)?(?!\d|[:.]\d|\s*(?:µg/m³|°C|km))", s)
+            assert not bare, f"{name}/{loc}: a number with no unit {bare}\n{s}"
+            seen_keys |= {k for k, v in report.T[loc].items() if "{" not in v and v in s}
+        # the same bundle in three languages must be the same report, part for part
+        assert len({len(report.sheet(b, loc).split("\n\n")) for loc in ("en", "id", "es")}) == 1, f"{name}: shapes differ"
+os.environ.pop("NODE_KIND", None) if _kind0 is None else os.environ.__setitem__("NODE_KIND", _kind0)
 
 # Only the whole sentences can be looked for by their text: "air" and "heat" are words that appear inside other
 # phrases, so finding them proves nothing. Every one of those must have been rendered by one of the cases above.
@@ -351,7 +362,9 @@ assert report.T["en"]["state_hot"] in report.sheet(_ev("danger"), "en")
 assert report.T["en"]["state_heat"] not in report.sheet(_b(open_act=[], open_events=[]), "en"), "nothing open, no heat line"
 # the inventory is a survey sensor written when it is edited: it never "stopped sending"
 assert "s.local AND s.kind = 'sensor'" in report.QUIET_SQL
-# a metric with no household word is never named (node #1: "BAYU HOLES: the bme_iaq ran higher than usual")
+# a radio that has never sent a reading has not "stopped sending" (node #1, Tracker 1, 24–29 Nov)
+assert "AND EXISTS (SELECT 1 FROM readings r WHERE r.sensor_id = s.sensor_id)" in report.QUIET_SQL
+# a metric with no household word is never named (node #1: "Sensor 3: the bme_iaq ran higher than usual")
 _iaq = report.sheet(_b(series=[dict(FIXTURE["series"][0], metric="bme_iaq", notability=4.0)], alerts=[], open_act=[]), "en")
 assert "bme_iaq" not in _iaq and "What changed" not in _iaq, _iaq
 print("the report tells what was sent; the inventory never stops sending; a metric without a word is not named")
@@ -377,3 +390,54 @@ for _chk, _fix in _FIX.items():
                 _who and _chk in ("LoRa radios heard in the last hour", "no local sensor's ambient channel is frozen")), (_chk, _loc, _todo)
 print("a failing health check reaches the morning in the household's words, by room, never as its admin fix")
 print(f"the sheet renders in three languages across {len(CASES)} states, under 100 words, with nothing unfilled")
+
+# A community or district node's report does not call it a house (app/placewords.py, Tomas 25 Nov 2026); a house's
+# reads as it did.
+import re as _re
+
+
+def _strs(o):
+    if isinstance(o, str):
+        yield o
+    elif isinstance(o, dict):
+        for v in o.values():
+            yield from _strs(v)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _strs(v)
+
+
+_k0 = os.environ.pop("NODE_KIND", None)
+os.environ["NODE_KIND"] = "community"
+for _loc in ("en", "id", "es"):
+    _left = [s for s in _strs(report.T.get(_loc)) if _re.search(r"\bhouse\b|\brumah\b|\bcasa\b", s, _re.I)]
+    assert not _left, (_loc, _left)
+assert report.T["en"]["line_heat"] == "the heat line set here, {n} °C feels-like", report.T["en"]["line_heat"]
+# a community node's headline is the air outside: its own outdoor sensor (the porch, 7.1), never the kitchen (17.2);
+# with none of its own, the public stations; with neither, it says so. No room heat, no word for inside, in any language.
+for _loc in ("en", "id", "es"):
+    for _case in CASES.values():
+        _s = report.sheet(_case, _loc)
+        assert not _re.search(r"\binside\b|\bindoors?\b|\brooms?\b|di dalam|ruangan|\bdentro\b|habitaci", _s, _re.I), (_loc, _s)
+assert report.sheet(CASES["a pot still on the stove"], "en").startswith(report.T["en"]["state_at_clean"].format(place="Porch"))
+_pub = _b(now=[r for r in FIXTURE["now"] if not r["local"]], series=[], alerts=[], open_act=[])
+assert report.sheet(_pub, "en").startswith(report.T["en"]["state_at_clean"].format(place="Jimbaran PA")), \
+    "the public station speaks when the node has none, by its name"
+# "the air here" only when three or more stations read alike; one station worse than them is named, never the place
+# (Tomas 29 Nov 2026: one public station at 48 had the report call the whole place unhealthy)
+_st = [dict(sensor_id=f"p{i}", name=f"P{i}", metric="pm25", indoor=False, local=False, kind="sensor", mean_15m=v)
+       for i, v in enumerate((6.0, 9.0, 12.0, 48.0))]
+_s = report.sheet(_b(now=_st, series=[], alerts=[], open_act=[]), "en")
+assert _s.startswith(report.T["en"]["state_out_clean"] + " " + report.T["en"]["state_at_bad"].format(place="P3")), _s
+_s = report.sheet(_b(now=_st[2:], series=[], alerts=[], open_act=[]), "en")
+assert _s.startswith(report.T["en"]["state_at_bad"].format(place="P3")), _s
+_s = report.sheet(_b(now=[dict(r, mean_15m=50.0) for r in _st], series=[], alerts=[], open_act=[]), "en")
+assert _s.startswith(report.T["en"]["state_out_bad"]) and "P3" not in _s.split("\n")[0], _s
+assert report.sheet(_b(now=[], series=[], alerts=[], open_act=[]), "es").startswith(report.T["es"]["state_out_none"])
+assert report.T["en"]["state_heat"] not in report.sheet(CASES["a hot afternoon"], "en"), "a community node has no room heat"
+os.environ["NODE_KIND"] = "home"
+assert report.T["en"]["line_heat"] == "this house's heat line, {n} °C feels-like", report.T["en"]["line_heat"]
+os.environ.pop("NODE_KIND", None)
+if _k0 is not None:
+    os.environ["NODE_KIND"] = _k0
+print("a community node's report says the heat line set here; a house's says this house's, as it did")

@@ -1,5 +1,5 @@
 # Turn an old laptop into a node
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 This page puts Linux on an old laptop so it can run a node. It is the route for a Mac that no container runtime
 supports any more, and for any x86_64 laptop from about 2015 on. A 2015 quad-core with 16 GB outruns the mini PC
@@ -158,7 +158,8 @@ curl -fsSL https://planetai.fab.city/install | bash
 ```
 
 The preflight runs first, the installer adds Docker itself, and then it asks its four questions; [Install](site/install.md)
-walks through them. When it is done, `planetai status` on the machine, or over ssh from your laptop, shows what it
+walks through them, including whether the node is private or a community node. At the end it asks once whether other
+PLANETAI nodes may see this one, and no is the default. When it is done, `planetai status` on the machine, or over ssh from your laptop, shows what it
 has read.
 
 ## If the install fails

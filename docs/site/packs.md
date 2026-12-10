@@ -1,5 +1,5 @@
 # Packs
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 A pack is how a place teaches its node what to watch and what to say about it. The core names no metric: what
 `pm25` means, which line matters in this house, and the sentence a person should read at 9 pm are all written in a
@@ -9,7 +9,7 @@ There are two tiers:
 
 | | core | wild |
 |---|---|---|
-| lives in | `packs/` in the node's repository, twenty-eight of them | its author's own repository, or a folder in [fabcity/planetai-wild-packs](https://github.com/fabcity/planetai-wild-packs) |
+| lives in | `packs/` in the node's repository, thirty-one of them | its author's own repository, or a folder in [fabcity/planetai-wild-packs](https://github.com/fabcity/planetai-wild-packs) |
 | reaches a node | with every release | Install in Set up › Packs, or `planetai packs add` |
 | checked by | the node's `make lint` and tests, on every commit | the wild-packs repository's CI, against the node's `main`, every week |
 | kept by | the node's maintainers | its author |
@@ -90,7 +90,7 @@ Because blank `PACKS_ENABLED` means every pack, a pack that must stay off by def
 waits for `MAKE_ENABLED=1`, because it reads a directory that is not openly licensed, and `fire` for
 `FIRE_ENABLED=1`, for the bandwidth; both also need `PACKS_ALLOW_CODE=1`. `bali-air-dispatch` names `BAD_ENABLED` as
 its `switch:`, and a core pack with a switch runs its adapter and hooks when the switch is `1`, without
-`PACKS_ALLOW_CODE`; `air-quality`, `home-assistant`, `smartcitizen`, `airgradient`, `purpleair` and `index` have one too.
+`PACKS_ALLOW_CODE`; `air-quality`, `home-assistant`, `smartcitizen`, `airgradient`, `purpleair`, `index`, `calibrate` and `predict` have one too.
 
 A `pack.yaml`, `rules.yml`, `cells.yml` or adapter that does not parse is logged and skipped, and the rest of the
 node carries on. Every installed pack's `env:` keys, enabled or not, appear in Set up → Packs with their help text
@@ -173,7 +173,7 @@ lead's last line counts the alert (`1 alert open · in Decide` when it is the on
 against it counts in [ρ](rho.md).
 
 On a checkout of the repository, `python3 tools/check_rules.py` (it needs `sqlglot`) parses every pack against
-`init.sql` and prints `55 rules and cells check out against init.sql`, two more with your folder added. A
+`init.sql` and prints `58 rules and cells check out against init.sql`, two more with your folder added. A
 `{placeholder}` the SQL does not return is refused here and named; on a running node the same mistake sends the
 raw template, braces and all.
 
@@ -190,8 +190,8 @@ raw template, braces and all.
 | `domain` | which dashboard issue the pack feeds (`air`, `heat`, `land`, `coast`, …). A cross-domain pack's rules are claimed one by one in an `issue.yml`. A pack that reaches no issue, is not one of the domains outside them (`weather`, `place`, `governance`, `repair`) and ships an alert no issue claims fails `tests/test_issues.py`. See [Issues](issues.md) |
 | `sources: [environmental/community/bali-air-dispatch]` | the registry ids of the data sources it reads. `make lint` runs `tools/check_registry.py`, which fails and names any id that is not an entry in the registry the node carries. See [The source registry](sources.md) |
 | `pip: [earthengine-api]` | libraries `planetai packs install` builds into the image, once, as the union of the lists of the packs this node loads (every folder, when the node is down) |
-| `footprint:` | where the pack's word reaches, drawn on the page as the cells that cover it: `key`, `name`, `what`, the `setting` that holds the radius with its `default` and `unit` (`km` or `m`), `shape` (`circle` or `square`), `base_res`, and `native_m` when the source has a grain of its own (earth's 10 m). Read while the pack is on; coast, earth and place declare one |
-| `share: {open: [/path]}` | the paths this pack's `routes.py` serves that join the `open` share list, or with `"off"` (quoted, since YAML reads a bare `off` as false) every share level. A wild pack's are ignored. `forecast`, `nearby`, `earth`, `earth-engine`, `energy` and `index` declare `open`, `things` declares `"off"` |
+| `footprint:` | where the pack's word reaches, drawn on the page as the cells that cover it: `key`, `name`, `what`, the `setting` that holds the radius with its `default` and `unit` (`km` or `m`), `shape` (`circle` or `square`), `base_res`, and `native_m` when the source has a grain of its own (earth's 10 m). Read while the pack is on; coast, earth, hydro, place and terrain declare one |
+| `share: {open: [/path]}` | the paths this pack's `routes.py` serves that join the `open` share list, or with `"off"` (quoted, since YAML reads a bare `off` as false) every share level. A wild pack's are ignored. `forecast`, `nearby`, `earth`, `earth-engine`, `energy`, `index` and `supply` declare `open`, `things` declares `"off"` |
 | `env: ["# comment", "KEY=default"]` | settings `planetai packs install` appends to `.env` under a dated marker when the key is absent; a comment line travels with the key under it. No space after `=` |
 | `secrets: [CAMERA_WYZE_BRIDGE_TOKEN]` | which of its `env` keys are secrets. Set up and the agent's `settings_get` mask them once saved, like the node's own tokens; a key not listed here is shown to anyone holding the admin token |
 | `switch: BAD_ENABLED` | the pack's own on-switch, usually one of its `env` keys. A core pack that names one runs its `adapter.py` and `hooks.py` when the switch is `1`, without `PACKS_ALLOW_CODE`; a wild pack still needs the flag. It may be a list of keys, on when any is set and not 0 (`smartcitizen`: `[SC_USER, SC_DEVICES, MQTT_HOST]`). Set up draws any pack's `…_ENABLED` key as a switch |
@@ -207,7 +207,7 @@ raw template, braces and all.
 
 ## Rules
 
-YAML only. A rule's SQL runs every 60 seconds as the read-only role `planetai_ro`: every table but `settings`, `captures`, `things`, `learnings`, `digests`, `household` and the two `place_photo_asks` tables, and
+YAML only. A rule's SQL runs every 60 seconds as the read-only role `planetai_ro`: every table but `settings`, `captures`, `things`, `learnings`, `digests`, `household`, `predictions`, `models`, `subscribers` and the two `place_photo_asks` tables, and
 no writes, so a rule cannot read a token into an alert or change a row. Postgres does the maths, `corr()`
 included. The first rule in `packs/air-quality/rules.yml`, with its message shortened:
 
@@ -237,6 +237,7 @@ included. The first rule in `packs/air-quality/rules.yml`, with its message shor
 | `line: {value, label}` | no | the line the report names when it says whether the reading came back under it after the alert; `label` is whose line it is (`line_epa`, `line_who`), a key of the report's own words. The test fails if the number is not in the SQL |
 | `message` | unless `contributes` | a string or `{en, id, es}`, filled with the row by `str.format`; a `None` renders as a dash |
 | `contributes: report` | instead of `message` | never sent; the first row lands in the report bundle under the rule's id |
+| `community` | no | on a community node: `false` means the rule reads rooms and is never sent there; a `{en, id, es}` block is what a community node says instead of `message`, to a place and not to a household. Without it a community node says the rule's `feed:` line, else its `message` with the house words swapped. A private node ignores it |
 | `kind`, `issue` | no | makes the rule the event engine's. `kind` is `ahead`, `unusual`, `spike`, `sustained` or `danger`; `issue` (default the issue the pack ships in its `issue.yml`, else the pack's id) is the story its rows fold into. Every row must carry `value`, `line` and, optionally, `over` (false for a row inside the margin, which keeps an open event open and never opens one). Under `ALERT_ENGINE=rules` the rule is skipped; under `shadow` and `events` it writes no `alerts` row. See [Alerts](alerts.md#the-event-engine) |
 
 The node picks `message[ALERT_LOCALE]` and falls back to `en`. Every shipped rule carries all three languages, and
@@ -268,7 +269,9 @@ What a rule may read:
 | `readings`, `sensors`, `channel_roles` | the raw tables |
 
 The node's own position and time zone are Postgres settings: `current_setting('planetai.lat')`,
-`current_setting('planetai.lon')`, `current_setting('TimeZone')`. `NODE_TZ` is the session time zone, so
+`current_setting('planetai.lon')`, `current_setting('TimeZone')`. The middle of the node's res-8 cell is
+`current_setting('planetai.clat')` and `current_setting('planetai.clon')`: a distance a rule says out loud is measured
+from there. `NODE_TZ` is the session time zone, so
 `date_trunc('day', ts)` means the household's day.
 
 A contributor has no level, no cooldown and no message:

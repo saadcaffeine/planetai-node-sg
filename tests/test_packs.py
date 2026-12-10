@@ -32,6 +32,20 @@ m = {k: v for _, _, k, v in r}
 assert s[0]["kind"] == "model" and s[0]["scale"] == "bioregion" and not s[0]["local"]
 assert m["wave_height_m"] == 1.72 and m["sea_surface_temp"] == 27.4 and m["swell_period_s"] == 11.1
 assert 4 < s[0]["meta"]["distance_km"] < 6, "the node is ~5 km from that ocean cell"
+# two node points inside one res-8 cell give the same sensor: distance_km whole km from the cell's middle, and a name
+# that carries the sea cell's public point and no distance
+import h3  # noqa: E402
+_cell = h3.latlng_to_cell(-8.8271, 115.15709, 8)
+_c, _v = h3.cell_to_latlng(_cell), h3.cell_to_boundary(_cell)
+CORNERS = [(_c[0] + 0.8 * (v[0] - _c[0]), _c[1] + 0.8 * (v[1] - _c[1])) for v in (_v[0], _v[3])]
+_two = []
+for la, lo in CORNERS:
+    os.environ.update(NODE_LAT=str(la), NODE_LON=str(lo))
+    _two.append(coast.fetch(HC(marine))[0][0])
+assert _two[0] == _two[1], f"two points in one cell, one sea sensor: {_two}"
+assert _two[0]["meta"]["distance_km"] == int(_two[0]["meta"]["distance_km"]), _two[0]["meta"]
+assert _two[0]["name"] == "Sea, nearest cell (-8.79, 115.13)", _two[0]["name"]
+os.environ.update(NODE_LAT="-8.8271", NODE_LON="115.15709")
 os.environ.update(NODE_LAT="-8.5069", NODE_LON="115.2625", COAST_MAX_KM="10")     # Ubud
 try:
     coast.fetch(HC(marine)); raise AssertionError("an inland node must be refused")
@@ -168,7 +182,7 @@ _contrib = {r["id"] for r in _packs.contributors("report")}
 assert _contrib == _all - _alerts, "every rule is either sent or contributed, never both and never neither"
 assert "insight/digest" in _contrib, "the digest is part of the report now, not a message every three hours"
 for r in _packs.alerts():
-    assert r.get("message"), f"{r['id']} is loaded as an alert with no message; it would print its own braces"
+    assert r.get("message") or (r.get("feed_only") and r.get("feed")), f"{r['id']} is loaded as an alert with no message; it would print its own braces"
 for r in _packs.contributors("report"):
     assert not r.get("message") and not r.get("level"), f"{r['id']} contributes; it has nothing to send"
 print("a rule either says something or contributes something, and the loader knows which")
@@ -205,6 +219,13 @@ for f in ["config/rules.yml"] + sorted(glob.glob("packs/*/rules.yml")):
         assert len(set(map(frozenset, ph.values()))) == 1, f"{f} {r['id']}: placeholders differ between languages: {ph}"
         for k, v in m.items():
             assert v.strip() and len(v) < 700, f"{f} {r['id']}.{k}: empty or too long for a phone"
+        c = r.get("community")
+        assert c is None or c is False or isinstance(c, dict), f"{f} {r['id']}: community is false or a message"
+        if isinstance(c, dict):
+            assert set(c) == LOCALES, f"{f} {r['id']}: community has {sorted(c)}, needs {sorted(LOCALES)}"
+            assert all(set(re.findall(r"\{(\w+)", v)) <= ph["en"] for v in c.values()), f"{f} {r['id']}: community asks for a column the row lacks"
+            for k, v in c.items():   # a community node speaks to a place: no household, no rooms, no purifier
+                assert not re.search(r"\b(house|your sensor|at home|purifier|rumah|casa|purificador|pembersih)\b", v, re.I), f"{f} {r['id']}.community.{k}: {v[:60]}"
 assert "es" in open("app/settings.py").read().split('"ALERT_LOCALE"')[1].split("\n")[0], "settings.py: ALERT_LOCALE help must name es"
 # the language select is built in the dashboard's own script, not typed into index.html, since v0.54
 assert "'es', 'Espa\u00f1ol'" in open("app/static/dashboard.js").read(), "dashboard: language select needs Espa\u00f1ol"

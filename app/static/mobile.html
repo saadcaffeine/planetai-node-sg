@@ -49,6 +49,7 @@ a{color:var(--ink)}
 .bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;padding:0 16px;min-height:52px;background:var(--ground);border-bottom:1px solid var(--hair)}
 .bar h1{font:700 var(--t-body) var(--body);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar h1 small{font-weight:400;color:var(--mute)}
+.bar h1 .kind{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;border:1px solid currentColor;padding:1px 5px;margin-left:6px;vertical-align:middle}
 .bar nav{display:flex;gap:2px;margin-left:auto}
 .bar nav a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 10px;font:500 var(--t-cap) var(--mono);letter-spacing:.1em;text-transform:uppercase;text-decoration:none}
 .bar .asof{font:500 var(--t-cap) var(--mono);color:var(--mute);white-space:nowrap}
@@ -170,13 +171,13 @@ svg.g{display:block;width:100%;height:auto;margin:16px 0 4px;overflow:visible}
 </header>
 <main>
   <section id="now" aria-label="Now"><h2>Now</h2><div id="now-v"></div>
-    <a class="down" href="#walk">Walk out from the house<span aria-hidden="true">↓</span></a></section>
-  <section id="walk" aria-label="Walk out from the house"><h2>Walk out from the house</h2>
+    <a class="down" href="#walk">Walk out from here<span aria-hidden="true">↓</span></a></section>
+  <section id="walk" aria-label="Walk out from here"><h2>Walk out from here</h2>
     <div id="top"><div id="map"></div><div id="bar"><div class="tg" id="tg" role="group" aria-label="Issue"></div></div><nav id="rail" aria-label="Scales"></nav></div>
     <div id="chs"><p class="mut">The walk draws when you reach it.</p></div></section>
   <section id="node" aria-label="Node"><h2>Node</h2><div id="node-v"></div></section>
 </main>
-<footer class="foot"><a id="fulldoors" href="/?layout=doors">Full dashboard</a>
+<footer class="foot"><a id="fulldoors" href="?layout=doors">Full dashboard</a>
   <div class="reg" role="group" aria-label="Register"><button data-r="light" aria-pressed="false">Paper</button><button data-r="dark" aria-pressed="false">Dark</button></div></footer>
 <script src="/static/doors-load.js"></script>
 <script src="/static/mobile.js"></script>

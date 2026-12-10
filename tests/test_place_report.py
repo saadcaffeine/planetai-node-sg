@@ -1,4 +1,4 @@
-"""The Place report (docs/SPEC_place_report.md §4, §5, §6, §8): the sheet's grid in metres, its legend, the house blurred
+"""The Place report (SPEC_place_report §4, §5, §6, §8, kept privately in planetai-design, node-docs/specs/): the sheet's grid in metres, its legend, the house blurred
 to its res-10 cell, the pages after it and their count, and no text closer than the res-8 cell. app/static/doors-sheet.js
 is required as it is, and doors-placemap.js and doors-place.js are booted in node with a map that does nothing and a deck
 that records its layers, and #place/report drawn by report() itself, on node #1's capture
@@ -16,18 +16,18 @@ FIX = ROOT / "app/issues/fixtures/node1-2026-10-06-figures.json"
 PROG = r"""
 const fs = require('fs'), vm = require('vm'), d3 = require('./app/static/d3.min.js');
 const L = require('./app/static/doors-load.js');
-const F = JSON.parse(fs.readFileSync(0, 'utf8')), D = L.buildD({ ...F, days: F.issues_days }, 'en'), D0 = L.buildD({ ...F, days: F.issues_days, earth: null }, 'en');
+const F = (f => (f.sensors.forEach(s => { if (s.sensor_id === 'sc-19236') s.lat = +(s.lat + 0.003).toFixed(3); }), f))(JSON.parse(fs.readFileSync(0, 'utf8'))), D = L.buildD({ ...F, days: F.issues_days }, 'en'), D0 = L.buildD({ ...F, days: F.issues_days, earth: null }, 'en');
 const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0];
 const src = ['doors-cake.js', 'doors-draw.js', 'doors-sheet.js', 'doors-placemap.js', 'doors-place.js'].map(f => fs.readFileSync('./app/static/' + f, 'utf8')).join('\n');
 const pm = fs.readFileSync('./app/static/doors-placemap.js', 'utf8');
 const HOME = D.geometry.ladder.find(l => l.res === 10).id, AWAY = '8a95a4c84ffffff';
 /* node #1's res-8 cell as GET /geo/cell rings it: [id, lat, lng, …], six decimals */
 const C8 = ['8895a4c843fffff', -8.812929, 115.160071, -8.817406, 115.159467, -8.82056, 115.16294, -8.819237, 115.167017, -8.814759, 115.167621, -8.811605, 115.164148];
-const HOUSE = ['x', -8.8196, 115.1641, -8.8199, 115.1646, -8.8195, 115.1650, -8.8190, 115.1649, -8.8188, 115.1644, -8.8191, 115.1640];
-/* the node's answers: which res-10 cell each point is in. sc-19874 and the model stack on the house's point are in the
-   house's cell; sc-19236 and the sea model are not */
-const cellOf = p => /lat=-8\.820080|lat=-8\.819052/.test(p) ? HOME : AWAY;
-const CAPS = [{ id: 1, kind: 'phone', at: [-8.8191, 115.1645], cell: HOME, analysis: { confirmed_by: 'T', findings: [{ scientific: 'Hibiscus rosa-sinensis' }] } },
+const HOUSE = ['x', -8.815065, 115.164795, -8.815705, 115.164709, -8.816155, 115.165205, -8.815966, 115.165787, -8.815326, 115.165873, -8.814876, 115.165377];
+/* the node's answers: which res-10 cell each point is in. The capture puts every kit and the model stack on the node's
+   point, in the house's cell; sc-19236 is moved 330 m north below, so one kit, and the sea model, are not */
+const cellOf = p => /lat=-8\.815000/.test(p) ? HOME : AWAY;
+const CAPS = [{ id: 1, kind: 'phone', at: [-8.8161, 115.1635], cell: HOME, analysis: { confirmed_by: 'T', findings: [{ scientific: 'Hibiscus rosa-sinensis' }] } },
   { id: 2, kind: 'phone', at: [-8.8150, 115.1700], cell: AWAY, analysis: { confirmed_by: 'T', findings: [{ scientific: 'Plumeria rubra' }] } }];
 const noop = () => {};
 const el = () => ({ innerHTML: '', textContent: '', hidden: false, style: {}, dataset: {}, kids: [], className: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
@@ -35,12 +35,16 @@ const el = () => ({ innerHTML: '', textContent: '', hidden: false, style: {}, da
   addEventListener: noop, remove: noop, focus: noop, closest: () => null, contains: () => false, getContext: () => ({ setTransform: noop, clearRect: noop }), clientWidth: 900, clientHeight: 560 });
 /* GET /hydro, token-only on the node: the nearest river in the pack's sentence, and its attribution */
 const HYDRO = { nearest: { dist_m: 3555 }, sentence: 'Tukad Mati, 3.6 km away', largest_sentence: '21.9 km to Tukad Badung', attribution: 'Rivers and basins: HydroSHEDS, as published in HydroATLAS v1.0 under CC-BY 4.0.' };
+/* GET /supply, and /supply?reader=1 as the report asks: the sources and the works mapped round the node */
+const SUPPLY = { state: 'both', sources: [{ id: 'a', name: 'PDAM Tirta Mangutama', kind: 'piped', holds: 'fails often', origin: { how: 'mapped', name: 'Waduk Muara', km: 12, basin: 'other', lat: -8.7, lon: 115.3 } }],
+  works: [{ kind: 'reservoir', name: 'Waduk Muara', operator: null, km: 12, lat: -8.7, lon: 115.3 }], counts: { reservoir: 1 }, radius_km: 25,
+  attribution: ['Water supply as stated by the keeper of this node'] };
 async function boot(tok, D) {
   const els = {}, map = el(), shots = [], styles = [];
   let last = [];
   const ask = p => {
     if (!tok && (L.DOORS_LOCKED.test(p) || p === '/hydro')) return Promise.resolve(new Response('{}', { status: 403 }));
-    const b = p.startsWith('/geo/cell?id=' + HOME) ? { id: HOME, ring: HOUSE } : p === '/geo/cell?id=' + C8[0] ? { id: C8[0], ring: C8 } : p === '/hydro' ? HYDRO : p.startsWith('/geo/cell?lat=') ? { id: cellOf(p) }
+    const b = p.startsWith('/geo/cell?id=' + HOME) ? { id: HOME, ring: HOUSE } : p === '/geo/cell?id=' + C8[0] ? { id: C8[0], ring: C8 } : p === '/hydro' ? HYDRO : p.split('?')[0] === '/supply' ? SUPPLY : p.startsWith('/geo/cell?lat=') ? { id: cellOf(p) }
       : p.startsWith('/captures') ? CAPS : p.startsWith('/species') ? { species: [{ name: 'Plumeria rubra', rank: 'SPECIES' }] } : p.startsWith('/place/maps') ? { maps: [], palette: {} } : {};
     return Promise.resolve(new Response(JSON.stringify(b), { status: 200 }));
   };
@@ -54,7 +58,7 @@ async function boot(tok, D) {
     maplibregl: { ScaleControl: function () {}, Map: function (opts) { return Object.assign(map, { opts, on: noop, once: (t, f) => f(), addControl: noop, getContainer: () => map,
       triggerRepaint: noop, getLayer: () => null, loaded: () => true, resize: noop, setStyle: s => styles.push(s.layers[0].paint['background-color']),
       getCanvas: () => ({ width: 1800, height: 1120, clientWidth: 900, clientHeight: 560, toDataURL: () => { shots.push(last.map(l => ({ id: l.id, data: l.props.data }))); return 'data:image/png;base64,AAAA'; } }),
-      touchZoomRotate: { disableRotation: noop }, doubleClickZoom: { enable: noop, disable: noop }, getZoom: () => 14.5, getCenter: () => ({ lng: 115.164, lat: -8.819 }),
+      touchZoomRotate: { disableRotation: noop }, doubleClickZoom: { enable: noop, disable: noop }, getZoom: () => 14.5, getCenter: () => ({ lng: 115.164, lat: -8.816 }),
       project: ([x, y]) => ({ x: x * 1e4, y: -y * 1e4 }), unproject: ([x, y]) => ({ lng: x / 1e4, lat: -y / 1e4 }), easeTo: noop }); } },
     deck: new Proxy({}, { get: (t, k) => k === 'MapboxOverlay' ? function () { return { _deck: {}, setProps: x => { if (x.layers) last = x.layers; } }; } : layer }) };
   c.window = c; vm.createContext(c);
@@ -107,7 +111,7 @@ print("  report: the legend lists the layers on, under their section of the cake
 T = R["tok"]
 shot = {l["id"]: l.get("data") for l in T["shot"]}   # a layer the stub gives no data (the seven cells: no /place/cells here) has none
 house = R["home"]
-assert "node" not in shot and shot.get("house") == [{"ring": [[115.1641, -8.8196], [115.1646, -8.8199], [115.165, -8.8195], [115.1649, -8.819], [115.1644, -8.8188], [115.164, -8.8191], [115.1641, -8.8196]]}], \
+assert "node" not in shot and shot.get("house") == [{"ring": [[115.164795, -8.815065], [115.164709, -8.815705], [115.165205, -8.816155], [115.165787, -8.815966], [115.165873, -8.815326], [115.165377, -8.814876], [115.164795, -8.815065]]}], \
     ("on the sheet the house is its res-10 cell, filled, and not the ring at its point", shot.get("house"), list(shot))
 assert [s["sensor_id"] for s in shot["own"]] == ["sc-19236"], ("no kit inside the house's res-10 cell is a point", shot["own"])
 assert [c["id"] for c in shot["images"]] == [2] and [d["c"]["id"] for d in shot["species"]] == [2], "no image inside the house's cell is a point, nor its species"
@@ -165,6 +169,9 @@ assert rows["Outdoor kit"] == ("this house", "held", "") and rows["Node cell"] =
 assert "pill pv-model" in T[0] and "Tukad Mati" in T[0] and "pill pv-model" in T[2], "each figure keeps its provenance word as prov() draws it"
 # two distances from the house at 0.1 km, to two rivers, place it closer than its res-8 cell: a report says whole km
 assert "Tukad Mati, 4 km away" in T[0] and "22 km to Tukad Badung" in T[0] and not re.search(r"\d\.\d km", T[0]), ("river distances on the report are whole km", T[0])
+assert 'data-k="supply"' in T[0] and "PDAM Tirta Mangutama, piped, fails often, from 12 km away, in another basin" in T[0] and "psupplygo" not in T[0], ("the report's figures carry the supply row, with no map link", T[0])
+assert "Water supply as stated by the keeper of this node" in T[3], T[3]
+assert rows["Water supply"][1:] == ("held", ""), ("the cake lists the new layer in the built section", rows.get("Water supply"))
 assert "Contains modified Copernicus Sentinel data" in T[3] and "AlphaEarth Foundations" in T[3] and "HydroSHEDS, as published in HydroATLAS" in T[3] and "Natural Earth" in T[3], T[3]
 O = pages(R["odbl"])
 assert len(O) == 3 and O[2].count("<p>Natural Earth</p>") == 1 and "<p>A map made from OpenStreetMap is a Produced Work under the ODbL, so it carries the credit and nothing more.</p>" in O[2], O[-1]
@@ -228,3 +235,24 @@ assert "data-open-report" not in foot, "the Ask pane's button owns data-open-rep
 assert "#preportfoot [data-prf]" in PSRC and "window.placeReport(b.dataset.prf)" in PSRC, "its buttons open the report in their register"
 assert "window.placeNoMap = NOMAP" in SRC and "window.placeNoMap" in PSRC[PSRC.index("#prfhow"):PSRC.index("#prfhow") + 300], "without the token it says where the map of the house stays, in the sheet's own sentence"
 print("  report: the foot of Place says what the report is and opens it")
+
+# What is coming (28 Nov 2026): the forecast's days on a page of the report, each against its line, and no page with
+# no days. A community node hands the picture and the reading to a reader with no token; a house does neither.
+fc = subprocess.run(["node", "-e", "global.esc=s=>String(s);const S=require('./app/static/doors-sheet.js');"
+                     "const F={days:[{date:'2026-11-28',part:'rest',rows:{air:{value:9,peak:22,line:15,hours_over:2},heat:{value:35.6,line:35,hours_over:3},"
+                     "wind_rain:{rain_mm:4.9,rain_hours:'10:00–13:00'},sea:{value:1.4}}},{date:'2026-11-29',part:'day',rows:{air:{value:10,peak:12,line:15,hours_over:0}}}]};"
+                     "const t=S.forecastPage(F).replace(/<[^>]+>/g,'|');"
+                     "console.log(JSON.stringify({t,none:[S.forecastPage(null),S.forecastPage({days:[]}),S.forecastPage({days:[{date:'2026-11-28',rows:{}}]})],"
+                     "pages:S.reportPages({health:{place:'Ungasan',cell:{id:'c'},version:'v'},node:{name:'bayu-ungasan'}},{credits:[],cake:[],figures:'',forecast:F,date:'2026-11-28'})}))"],
+                    capture_output=True, text=True)
+fcj = json.loads(fc.stdout) if fc.stdout.strip() else {}
+assert fcj, fc.stderr
+for s in ("what is coming", "not a measurement", "Saturday 28 Nov", "the rest of today", "|22| µg/m³", "2 h over 15", "|35.6| °C", "3 h over 35", "|4.9| mm", "10:00–13:00",
+          "|1.4| m", "Sunday 29 Nov", "not held", "hours over it on 1 of 2 days", "hours over it on that day"):
+    assert s in fcj["t"], f"the forecast page says {s!r}: {fcj['t']}"
+assert fcj["none"] == [None, None, None], "no days, no page"
+assert "Ungasan · Place report · page 1 of" in fcj["pages"] and "bayu-ungasan" not in fcj["pages"] and "what is coming" in fcj["pages"], "the report is titled with the place's name and carries the forecast"
+assert "!(typeof notHouse === 'function' && notHouse((D.health || {}).kind))) return { none: NOMAP, date }" in SRC, "only a house keeps its map from a reader with no token"
+assert "notAHouse() ? fetch('/place/reading', { headers: DOORS_AUTH() }) : doorsFetch('/place/reading')" in PSRC, "a community node's page asks for the reading with no token; a house's does not"
+assert "get('/forecast')" in PSRC and "forecast: FC" in PSRC, "the report asks for the forecast"
+print("  report: what is coming, from the forecast's days; a community node hands out the picture; the report carries the place's name")

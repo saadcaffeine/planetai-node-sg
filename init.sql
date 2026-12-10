@@ -503,8 +503,8 @@ UPDATE learnings SET status_since = first_seen::date WHERE status_since IS NULL;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS memory BOOLEAN NOT NULL DEFAULT false;
 INSERT INTO schema_version (version) VALUES ('0.60') ON CONFLICT DO NOTHING;
 
--- 0.61: rooms in the household's words (Tomas, 14 Oct 2026: node #1's K, L and S are Kids, Living Room and Studio). A
--- kit's platform names its sensors ("K ROOM - BAYU HOLES") and every poll writes that name back. A room the household
+-- 0.61: rooms in the household's words (Tomas, 14 Oct 2026). A
+-- kit's platform names its sensors ("Sensor 3") and every poll writes that name back. A room the household
 -- set (PATCH /sensors/{id}) becomes the name whatever writes the row, core or a pack, so the rules, the stats, the
 -- report, the event messages and the pages all say the room; the platform's own name is kept in `source_name`.
 ALTER TABLE sensors ADD COLUMN IF NOT EXISTS room TEXT;
@@ -642,7 +642,7 @@ CREATE TABLE IF NOT EXISTS node_cells (
 );
 INSERT INTO schema_version (version) VALUES ('0.65') ON CONFLICT DO NOTHING;
 
--- 0.66: a model's reading of the place (17 Nov 2026, docs/SPEC_place_report.md §11). The node's own reading is never
+-- 0.66: a model's reading of the place (17 Nov 2026, SPEC_place_report §11). The node's own reading is never
 -- stored: it is computed from the facts on every read, so it cannot disagree with them. A row is one asking: `writing`
 -- until the model answers, then `written` with its text or `refused` with the reason; `facts` is what it was written from.
 CREATE TABLE IF NOT EXISTS place_readings (
@@ -657,3 +657,58 @@ CREATE TABLE IF NOT EXISTS place_readings (
   refused   TEXT
 );
 INSERT INTO schema_version (version) VALUES ('0.66') ON CONFLICT DO NOTHING;
+
+-- 0.67: the node's own series, forecast (21 Nov 2026, the predict pack). A prediction is never a reading: it is written
+-- to nothing a rule, a cell or an export reads. `origin` is the local day whose midnight the forecast starts at; scores
+-- are computed on read from these rows and `readings_1h`, never stored. Revoked from pack SQL, in no export.
+CREATE TABLE IF NOT EXISTS predictions (
+  model_id  TEXT NOT NULL,                 -- "<name>@<revision>"
+  sensor_id TEXT NOT NULL,
+  metric    TEXT NOT NULL,
+  origin    DATE NOT NULL,
+  ts        TIMESTAMPTZ NOT NULL,          -- the hour it is for
+  p10 DOUBLE PRECISION, p50 DOUBLE PRECISION NOT NULL, p90 DOUBLE PRECISION,
+  made_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (model_id, sensor_id, metric, origin, ts)
+);
+REVOKE ALL ON predictions FROM planetai_ro;
+CREATE TABLE IF NOT EXISTS models (
+  model_id TEXT PRIMARY KEY, name TEXT NOT NULL, revision TEXT NOT NULL,
+  first_run TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_try TIMESTAMPTZ                     -- last attempt at the nightly run, one an hour until it is stored
+);
+REVOKE ALL ON models FROM planetai_ro;
+INSERT INTO schema_version (version) VALUES ('0.67') ON CONFLICT DO NOTHING;
+
+-- 0.68: a community node's subscribers and the lines waiting for them (27 Nov 2026, node roles piece 2). A
+-- subscriber row is a stranger's chat id: no name, no username, and backup.sh leaves its data out.
+CREATE TABLE IF NOT EXISTS subscribers (
+  chat_id   TEXT PRIMARY KEY,
+  feeds     TEXT[] NOT NULL DEFAULT ARRAY['weekly'],
+  lang      TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'id')),
+  since     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_sent TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS feed_queue (
+  id      BIGSERIAL PRIMARY KEY,
+  ts      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  feed    TEXT NOT NULL,
+  rule_id TEXT,
+  texts   JSONB NOT NULL,              -- {"en": "...", "id": "..."}
+  urgent  BOOLEAN NOT NULL DEFAULT FALSE,
+  done    BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE INDEX IF NOT EXISTS feed_queue_open ON feed_queue (done, ts);
+REVOKE ALL ON subscribers FROM planetai_ro;
+INSERT INTO schema_version (version) VALUES ('0.68') ON CONFLICT DO NOTHING;
+
+-- 0.69: the distances, bearings and nearest places a node keeps are measured from the middle of its res-8 cell (28 Nov
+-- 2026). The rows of those figures written before are removed once, by the first poll of the code that measures that
+-- way (app/main.py cut_once), which writes this row as it does: `cut_at` is when. update.sh takes its backup before
+-- this file is applied, and the code before it keeps writing until the containers restart, which is why the removal
+-- waits for the new code and does not run here. /export leaves out the text of an alert raised before `cut_at`.
+CREATE TABLE IF NOT EXISTS data_cuts (
+  name   TEXT PRIMARY KEY,
+  cut_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO schema_version (version) VALUES ('0.69') ON CONFLICT DO NOTHING;

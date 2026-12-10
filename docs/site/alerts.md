@@ -1,5 +1,5 @@
 # Alerts
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 An alert is the node asking a person to do something. When a reading crosses a line, the node sends the household
 one plain message, then records what somebody did about it. Every answer is a row in
@@ -25,12 +25,38 @@ row has none. A rule that declares a `kind:` belongs to the event engine and is 
 2. **Message.** The template for `ALERT_LOCALE` (falling back to English) is filled with the row's columns by
    Python's `str.format`, `{line}` with the rule's `watch.over`, and `{act}` with the alert's own answer line, `/act 812`
    where the bot runs and `planetai act 812` where it does not. A `None` renders as a dash. A template that
-   does not fit its row is sent as the raw template.
+   does not fit its row is sent as the raw template. On a community node the rule's `community:` text is used in
+   its place (else its feed line, else its message with the house words swapped), and a rule with `community: false`,
+   one about rooms, is skipped there and never sent.
 3. **Record.** The alert is inserted into `alerts`, with its buttons if the rule offered valid ones, and handed to every pack's `on_alert` hook whatever its level
    (the `home-assistant` pack publishes it there). From here it is on the dashboard.
 4. **Send.** It goes out through `notify()` only if its level reaches `ALERT_LEVEL` and quiet hours do not hold it.
    On `ALERT_ENGINE=events` a heat or air-quality alert is not sent at all; the engine sends instead.
    With `TELEGRAM_BUTTONS=1` the alert's buttons go with it to Telegram as a keyboard.
+
+### Feeds
+
+On a community node a rule can also carry a `feed:` block, which queues one short line for the people subscribed to
+that feed: `feed: {name: fire, en: "...", id: "..."}`. `name` is one of `weekly`, `air`, `heat`, `waves`, `fire` or
+`rain`; `en` and `id` are templates filled with the row exactly as `message` is (`{km}`, `{dir[en]}`). An `id` left out
+falls back to `en`. A feed gets at most one line a local day, except the feed's urgent rules (fire upwind). A row that
+names an indoor sensor, or a metric on a private channel, is dropped before its line is queued. A row whose
+`sensor_id` is `node` or a whole source (`firms-fires`) passes that check, so its SQL must read outdoor, public rows
+only. The
+block may also carry `metric:` to name the metric the line is about, when the rule has no `watch:`. A rule with
+`feed_only: true` records its alert at level `info` for the cooldown and only queues the line, never sending it or
+passing it to Home Assistant; on a
+private node it does not run. A private node ignores `feed:` blocks.
+
+A rule runs as a role that cannot read the settings, so a rule that needs one names it under `params:` and reads it in
+its SQL as `%(name)s`: `params: {rain_heavy_mm: RAIN_HEAVY_MM}` binds the number in `RAIN_HEAVY_MM`. Only a rule with
+`params:` is run with bound values; every other rule's SQL runs as written, so a `%` in it (`LIKE 'a%'`) stays a `%`.
+
+Three rules exist only for subscribers, each at most once a day: `air-quality/air_unhealthy_around` (the median PM2.5
+of the outdoor stations the node reads, at least two of them, is over 55.5 µg/m³), `forecast/heat_ahead` (between
+06:00 and 09:00, tomorrow's highest feels-like temperature in the forecast is above nine in ten of the last 30 days'
+highest, from the forecasts the node stored for them) and `forecast/rain_ahead` (a forecast point's next 24 hours
+reach `RAIN_HEAVY_MM`, 50 mm by default, BMKG's heavy rain).
 
 How to write a rule, with every key, the tables its SQL may read and the lint that checks it, is on
 [Packs](packs.md#rules).
@@ -223,6 +249,12 @@ no earlier `decided` row for the same alert with a 409, whichever way the act ca
 everybody answering has a screen to decide on, because the radio, the terminal and the bot have none. A drawing on Place tied to an alert counts as an act and is refused the same way. It does not
 apply to an event's buttons.
 
+## On a community node
+
+A community node (`planetai role community`) asks nobody to act. Its alerts carry no answer buttons and no `{act}` line,
+`POST /actions` answers 409 to an answer (a `decided` record is still taken), the bot's `/act` says so, and Reticulum
+alerts end without the answer words. What it sends goes to the people subscribed to its [feeds](feeds.md).
+
 ## Conditions that are not events
 
 A heat alert is a condition that holds for hours, and the ratio test between inside and outside cannot tell a
@@ -238,7 +270,7 @@ the condition stopping. No rule carries a `recovery` block.
 ## Reading them
 
 `GET /alerts?limit=50` lists the most recent with `id, ts, rule_id, sensor_id, level, text, buttons, acted_at`, and is where
-an alert's id comes from. `GET /actions` lists every answer with its stage, actor, note and `choice`, and answers only a
+an alert's id comes from. A reader without a token gets `text` and `buttons` empty, because an alert's sentence can name a room. `GET /actions` lists every answer with its stage, actor, note and `choice`, and answers only a
 token or the machine itself, because a note is a household's own words about its own house; `GET
 /actions?events=1` adds the answers given to events, with their `event_id`. `GET /issues` carries the events as
 `events`: what is open, its action chosen from now, the message it sent, its latest answer, whether it is still

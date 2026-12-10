@@ -1,5 +1,5 @@
 # Where the data lives
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 `planetai storage` shows all of this on one screen. `GET /storage`, for a token or this machine at every
 `SHARE_LEVEL`, gives the sizes as numbers: the database, `out/`, the backups (and what `BACKUP_KEEP` days of dumps
@@ -44,7 +44,7 @@ A dump holds readings, sensors, alerts, alert events and actions, and the rows o
 things it keeps and its pictures, the maps and drawings made on Place and the cells the node claimed, and the public keys of the nodes pushing to it. The picture files themselves stay in `CAPTURES_DIR`. A dump does not hold the
 rows of the `settings` table (the dashboard's values, a Telegram token saved from Set up): `backup.sh` leaves them
 out so no token travels to a NAS or a remote. After a restore the node runs on `.env`; `planetai telegram`
-reconnects the bot if it was set from the dashboard. Nor does a dump hold `.env`, which has the database password
+reconnects the bot if it was set from the dashboard. A community node's subscribers and their queued lines are left out too, so a `/stop` never comes back from a restore. Nor does a dump hold `.env`, which has the database password
 and `NODE_KEY`, the node's identity (docs/SPEC_identity.md): keep a copy of it somewhere that is not the backup share.
 Restored with its `.env`, a node on a new machine is the same node; without it, it is a new one. Alert texts name places and numbers, so treat every dump and
 every remote as private anyway.

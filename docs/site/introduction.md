@@ -1,5 +1,5 @@
 # Introduction
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 PLANETAI is hyperlocal compute and intelligence for distributed production, and a node is its
 unit: one computer per place, on hardware the place already owns. It reads your own sensors and the public
@@ -36,7 +36,7 @@ you name one, into the daily open export, and from one city node per pilot to th
 Today a node reads air and heat from the sensors in and around the house, and land and coast from public and
 satellite sources. Two packs you turn on yourself read nearby fires and the ground's surface heat from
 satellites, and a third, `terrain`, says where the next day's rain goes on the ground around the node. The `hydro`
-pack keeps the rivers and basins around it, and the `energy` pack says how much of the power on its grid is made from
+pack keeps the rivers and basins around it, the `supply` pack says where the water of the place comes from, and the `energy` pack says how much of the power on its grid is made from
 fossil fuels. Soil has no pack yet. The `make` pack names the nearest fab lab in a sentence, and no
 node has handed a job to a workshop yet. What runs is the loop from a reading to a person acting and a
 measured result; the loop from a reading to something made nearby is the direction.
@@ -64,7 +64,7 @@ Raw readings stay on the machine. A parent node, if you name one, gets hourly me
 daily open export carries hourly means, the Index cells, the first line of each alert and ρ under CC BY 4.0.
 By default no question goes to a model outside your network (`AGENT_PREFER=private`) and the dashboard fetches
 no live map tiles (`MAP_TILES=off`). Every hour the node asks planetai.fab.city whether a newer version is out
-and reads the programme's lists of nodes and of wild packs from GitHub. Every six hours it refreshes its own copy of
+and reads the programme's lists of nodes and of wild packs from GitHub. Every six hours a community node refreshes its own copy of
 the workbench's firmware. All of them show the house's internet address and nothing else, and `UPDATE_CHECK=off`
 stops them. The full list is in
 [How it works](how-it-works.md#what-leaves-the-machine-and-what-never-does).
@@ -77,6 +77,10 @@ sensors drift and disagree, so it does not replace a reference instrument, and t
 matters. It is also not a cloud service. It is two containers on a machine you own, with the database on a
 local disk, and the internet is only how it reaches public stations, models and Telegram.
 
+## Private and community nodes
+
+You choose what a node is for when you install it. A private node is for a home or a business: it shows its own rooms and asks the people there to act. A community node is for a neighbourhood: it keeps its rooms to itself, asks nobody to act, takes in what the homes around it send, and lets people follow its air, heat, rain and swell on Telegram ([Feeds](feeds.md)). `planetai role` changes it later.
+
 ## Who it is for
 
 A household with a sensor in the living room that still does not know whether to open the window. A fab lab
@@ -87,7 +91,7 @@ sensor alive and the alerts correct".
 
 ## What these pages are
 
-This is the reference for the node at v0.92, read from its code. Where a page and the code disagree, the code
+This is the reference for the node at v0.93, read from its code. Where a page and the code disagree, the code
 wins and the page has a bug; the link at the foot of every page opens its source on GitHub. The sidebar follows
 the order a node is built in:
 

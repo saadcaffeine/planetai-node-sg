@@ -18,11 +18,11 @@
     mem = layout;
   }
   if (layout === 'mobile') return;                            /* ui() serves the phone page; nothing to do here */
-  var mobileHash = (hash === '' || hash === '#now' || hash === '#place' || hash === '#node');
+  var mobileHash = (hash === '' || hash === '#now' || hash === '#node');   /* #place opens Place: the phone page has none */
   if (!mobileHash) return;                                    /* docs and the bot link to sections the phone page has not */
   if (!layout && (mem === 'mobile' || (PHONE && mem !== 'doors'))) {
     q.set('layout', 'mobile');
-    location.replace('/?' + q.toString() + hash);
+    location.replace(location.pathname + '?' + q.toString() + hash);   /* the same path: a public link mounts /ui, never / */
   }
 })();
 </script>
@@ -43,17 +43,17 @@
   --mute:#5F5A54;--dim:#6F6963;--hair:var(--fc-grid-line);--raise:rgba(23,23,23,.035);
   --doc:var(--fc-neutral-200);--doc-line:var(--fc-neutral-400);   /* the ask pane's ground, not the data's (dashboard.css) */
   --body:var(--fc-font-body);--display:var(--fc-font-display);
-  --t-cap:11px;--t-small:13px;--t-body:15px;--t-read:20px;--t-head:clamp(26px,3.1vw,44px);
+  --t-cap:12px;--t-small:14px;--t-body:16px;--t-read:20px;--t-head:clamp(26px,3.1vw,44px);
 }
 :root[data-theme="dark"]{--mute:#A3A19F;--dim:#8A8886;--hair:rgba(249,245,242,.14);--raise:rgba(249,245,242,.05);--doc:var(--fc-neutral-800);--doc-line:var(--fc-neutral-600)}
 /* the node's words are never shouted (check_ui.py: µ uppercases to M) */
 .said{text-transform:none!important;letter-spacing:normal}
 /* provenance: ink only, square, glyph then word (dashboard.css .pill) */
-.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--prov);color:var(--prov);padding:2px 7px 2px 6px;font:500 11px/1.3 var(--mono);letter-spacing:.04em;white-space:nowrap;vertical-align:middle;text-transform:none}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--prov);color:var(--prov);padding:2px 7px 2px 6px;font:500 12px/1.3 var(--mono);letter-spacing:.04em;white-space:nowrap;vertical-align:middle;text-transform:none}
 .pill svg.sg{width:var(--sign-floor);height:var(--sign-floor)}
 svg.sg{width:1em;height:1em;flex:none;vertical-align:-.12em;fill:currentColor}
-.gap{display:inline-block;border:1px dashed var(--mute);color:var(--mute);padding:1px 7px;font:500 11px/1.3 var(--mono)}
-.state{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin-left:8px}.state.act{color:var(--ink);font-weight:700}
+.gap{display:inline-block;border:1px dashed var(--mute);color:var(--mute);padding:1px 7px;font:500 12px/1.3 var(--mono)}
+.state{font:500 12px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin-left:8px}.state.act{color:var(--ink);font-weight:700}
 [aria-pressed="true"] .state,.on .state{color:var(--ground)}   /* a state on a selected (ink) row reads in paper */
 .skip{position:absolute;left:8px;top:-60px;z-index:100;background:var(--ink);color:var(--ground);padding:10px 14px;font:600 14px var(--body)}.skip:focus{top:8px}
 .numf{font-family:var(--num-face);font-weight:800;font-size:1.18em;letter-spacing:-.04em;line-height:1}
@@ -75,6 +75,8 @@ a{color:inherit}
 /* ---- the bar: who, where, five doors, and the one button that is not a door ---- */
 .bar{display:flex;align-items:center;gap:18px;padding:14px clamp(16px,3vw,40px);border-bottom:1px solid var(--ink);flex-wrap:wrap}
 .who{font:700 var(--t-read) var(--display);letter-spacing:-.02em}.who small{font:400 var(--t-small) var(--body);color:var(--mute);margin-left:6px}
+/* the node's kind beside its name: private or community (25 Nov 2026) */
+.who .kind{font:500 var(--t-cap) var(--mono);letter-spacing:.08em;text-transform:uppercase;border:1px solid currentColor;padding:2px 6px;margin-left:8px;vertical-align:middle;white-space:nowrap}
 .doors{display:flex;border:1px solid var(--ink)}
 .doors a{padding:5px 14px;font-size:var(--t-small);color:var(--ink);text-decoration:none;border-right:1px solid var(--ink);cursor:pointer}
 .doors a:last-child{border-right:0}.doors a.on{background:var(--ink);color:var(--ground);font-weight:600}
@@ -231,6 +233,7 @@ svg text.lab,svg text.num{fill:var(--ink)}svg text.num{font-weight:600}svg text.
 .row .v{font:600 var(--t-read)/1.2 var(--mono);font-variant-numeric:tabular-nums;text-align:right}
 .row .v small{font-size:var(--t-cap);font-weight:500;margin-left:3px}
 .row .sub{grid-column:1 / -1;font:500 var(--t-cap) var(--mono);color:var(--mute)}
+a.row{text-decoration:none}   /* Water on Now: a row that takes the reader to Place */
 section.decl{margin-top:22px}.row.decl{cursor:default}   /* a pack's declared band: its rows read, they do not switch the issue */
 .around{margin:18px 0 0}
 .over{display:inline-block;width:8px;height:8px;background:var(--signal-worse);margin-right:6px}
@@ -251,7 +254,9 @@ section.decl{margin-top:22px}.row.decl{cursor:default}   /* a pack's declared ba
 /* the four columns by the width Next days has, not the screen's: in the right column (Field Synthesizer variation) it has three */
 @container next (min-width:560px){.nxhead,.nrow{grid-template-columns:8.5em repeat(3,minmax(0,1fr))}.nxhead>span:first-child{display:block}.nrow .n,.nxhead>span:first-child{grid-column:auto}}
 /* what the packs read here, under both columns: each band's source said once under its head, its note folded */
-.alsoread{grid-area:al;margin-top:40px;min-width:0}.alsog{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 40px;align-items:start}
+.alsoread{grid-area:al;margin-top:40px;min-width:0}
+/* the bands flow in columns, each kept whole, so a short band no longer leaves a hole under it beside a long one */
+.alsog{columns:300px;column-gap:40px}.alsog>*{break-inside:avoid}
 .decl .src{margin:-4px 0 6px}.decl .how{border:0;margin-top:4px}
 .decl .how summary{display:flex;align-items:center;min-height:44px;padding:0;font:500 var(--t-small) var(--body);color:var(--mute);text-decoration:underline;text-underline-offset:3px}
 .aroundmap{position:relative;border:1px solid var(--rule,currentColor);border-color:color-mix(in srgb,currentColor 18%,transparent)}
@@ -260,8 +265,7 @@ section.decl{margin-top:22px}.row.decl{cursor:default}   /* a pack's declared ba
 .lt .t{font:500 var(--t-cap)/1.9 var(--mono)}
 
 /* ================= PLACE: a small GIS (SPEC_place_microgis §4, the v2 drawing of 4 Nov 2026) =================
-   Teenage Engineering's light type and flat surfaces, mono's hairlines, OP-XY's black screen and dot switches, OneSoil's
-   plain layer list. The page keeps the node's register. The screen is black in both, so inside it the frozen layer's
+   Light type and flat surfaces, hairlines, a black screen with dot switches, a plain layer list. The page keeps the node's register. The screen is black in both, so inside it the frozen layer's
    names take the screen's values, and whatever is drawn there (the still map, popups, notes, the satellite) follows. */
 .page[data-view="place"]{max-width:1440px}
 .phead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:12px 40px;align-items:end}.phead>div{min-width:0}
@@ -272,7 +276,7 @@ section.decl{margin-top:22px}.row.decl{cursor:default}   /* a pack's declared ba
 .pask svg{width:15px;height:15px;flex:none;fill:none;stroke:var(--ink);stroke-width:1.4}
 .pask input{flex:1;min-width:0;height:100%;border:0;background:none;color:var(--ink);font:300 var(--t-body) var(--body);outline-offset:4px}
 .pask input::placeholder{color:var(--mute)}
-.pask kbd{font:400 10.5px/17px var(--mono);color:var(--mute);border:1px solid var(--hair);border-radius:4px;padding:0 5px}
+.pask kbd{font:400 12px/17px var(--mono);color:var(--mute);border:1px solid var(--hair);border-radius:4px;padding:0 5px}
 .prow{position:relative}
 /* the tools: one button on the top line, beside Ask (Tomas, 5 Nov 2026), and its menu under it, the runnable rows first */
 .ptoolsb{background:none;border:1px solid var(--ink);border-radius:999px;padding:0 16px;font:400 var(--t-small) var(--body);color:var(--ink);cursor:pointer;min-height:44px;white-space:nowrap}
@@ -280,9 +284,9 @@ section.decl{margin-top:22px}.row.decl{cursor:default}   /* a pack's declared ba
 .ptmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:min(320px,calc(100vw - 32px));max-height:min(520px,70vh);overflow-y:auto;padding:6px;background:var(--ground);border:1px solid var(--ink);border-radius:10px}
 .ptmenu[hidden]{display:none}.ptmenu hr{border:0;border-top:1px solid var(--hair);margin:6px 2px}.ptmenu .fine{margin:8px 8px 4px}
 .pmh,#ymaps>h2,#cake .ck>h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:12px 0 2px;font:400 var(--t-cap) var(--body);letter-spacing:.02em;color:var(--mute)}
-.pmh b,#ymaps>h2 b,#cake .ck>h2 b{font:400 10.5px var(--mono)}
+.pmh b,#ymaps>h2 b,#cake .ck>h2 b{font:400 12px var(--mono)}
 /* two columns: the cake and the screen. One side menu, the left (Tomas, 5 Nov 2026): the tools are on the top line */
-.bench{display:grid;grid-template-columns:224px minmax(0,1fr);margin-top:16px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.bench{display:grid;grid-template-columns:248px minmax(0,1fr);margin-top:16px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
 #cake{padding:0 16px 16px 0;border-right:1px solid var(--hair);min-width:0}
 /* the screen's column sets the bench's height; the cake fills it and scrolls inside it */
 #cake{height:0;min-height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
@@ -297,10 +301,10 @@ section.decl{margin-top:22px}.row.decl{cursor:default}   /* a pack's declared ba
   .pfold:hover{color:var(--ink)}.pfold svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.5}.pfold span{display:none}
   /* placed in the screen's row, so the strip stops at the screen's foot. Both lines are named: for an absolute grid child
      an `auto` end line is the bench's own edge */
-  .pfold[data-fold="lc"]{grid-row:1/2;grid-column:1/2;left:210px}
+  .pfold[data-fold="lc"]{grid-row:1/2;grid-column:1/2;left:234px}
   .bench.lc .pfold[data-fold="lc"]{left:0;top:0;bottom:0;width:36px;height:auto;align-content:start;gap:10px;padding:12px 0;border:0;border-radius:0;background:none}
   .bench.lc .pfold[data-fold="lc"]:hover{background:var(--raise)}.bench.lc .pfold[data-fold="lc"] svg{transform:scaleX(-1)}
-  .bench.lc .pfold[data-fold="lc"] span{display:block;writing-mode:vertical-rl;font:400 11px var(--body);letter-spacing:.04em}
+  .bench.lc .pfold[data-fold="lc"] span{display:block;writing-mode:vertical-rl;font:400 12px var(--body);letter-spacing:.04em}
   .bench.lc{grid-template-columns:36px minmax(0,1fr)}.bench.lc #cake{padding:0;overflow:hidden}.bench.lc #cake>*{display:none}
   .bench.lc.mo .mapc #map{height:max(560px,calc(100vh - 80px))}.page[data-view="place"]:has(.bench.lc.mo){padding-left:16px;padding-right:16px}.bench.lc.mo .pmid{padding:12px 6px 0}
 }
@@ -313,7 +317,7 @@ section.decl{margin-top:22px}.row.decl{cursor:default}   /* a pack's declared ba
 .lyr{padding:0}#facts code{font:inherit;border:1px solid var(--hair);padding:0 3px}
 .ly{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;min-height:26px;margin:0;padding:0 8px;border:0;border-radius:6px;background:none;color:var(--ink);font:400 var(--t-small)/1.25 var(--body);text-align:left;cursor:pointer}
 .ly:hover{background:var(--raise)}.ly[aria-disabled="true"]{cursor:help}.ly:focus-visible,.ly.map>button:focus-visible{outline:2px solid var(--cells);outline-offset:-2px}
-.ly span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ly small{font:400 10.5px var(--mono);color:var(--mute);white-space:nowrap}
+.ly span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ly small{font:400 12px var(--mono);color:var(--mute);white-space:nowrap}
 .ly.held small{color:var(--ink)}.ly small .wh{width:10px;height:10px;margin-right:3px;vertical-align:-1px}
 .ly i{position:relative;width:22px;height:12px;border-radius:999px;background:var(--ink)}
 .ly i::after{content:'';position:absolute;top:2px;left:12px;width:8px;height:8px;border-radius:inherit;background:var(--ground)}
@@ -335,9 +339,9 @@ section.decl{margin-top:22px}.row.decl{cursor:default}   /* a pack's declared ba
 .yacts{display:flex;gap:8px}.yask{margin-left:0}.dform img[data-photo]{display:block;width:100%;height:auto;margin:6px 0}
 .ybtn{align-self:flex-start;min-height:32px;padding:0 14px;border:1px solid var(--ink);border-radius:999px;background:none;color:var(--ink);font:400 var(--t-cap) var(--body);cursor:pointer}
 /* a row that is on shows how strongly it is drawn, always: on hover only, nobody found it */
-.lyr .opw{display:none;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center;margin:2px 8px 6px 38px;font:400 10.5px var(--mono);color:var(--mute)}
+.lyr .opw{display:none;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center;margin:2px 8px 6px 38px;font:400 12px var(--mono);color:var(--mute)}
 .lyr:has(.ly.on) .opw{display:grid}.lyr .op{width:100%;accent-color:var(--ink);height:14px}
-.lyr .whr{display:grid;grid-template-columns:auto minmax(0,1fr) 44px;gap:8px;align-items:center;margin:6px 8px 2px 38px;font:400 10.5px var(--mono);color:var(--mute)}
+.lyr .whr{display:grid;grid-template-columns:auto minmax(0,1fr) 44px;gap:8px;align-items:center;margin:6px 8px 2px 38px;font:400 12px var(--mono);color:var(--mute)}
 .lyr .whr input{accent-color:var(--ink);width:100%}.lyr .whr b{font-weight:500;color:var(--ink);text-align:right}
 /* the species confirmed here open under their row */
 .spd{margin:4px 0 0 38px;border:0}.spd summary{display:inline-flex;align-items:center;min-height:28px;padding:0 12px;border:1px solid var(--hair);border-radius:6px;font:400 var(--t-cap) var(--body);color:var(--ink);cursor:pointer}.spd summary:hover{border-color:var(--ink)}
@@ -345,9 +349,9 @@ section.decl{margin-top:22px}.row.decl{cursor:default}   /* a pack's declared ba
 /* a tool: a plain row with its command id; the chosen one a filled pill; one that does not run yet, a dotted "not yet" */
 .tl{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;margin:0;padding:0 8px;border:0;border-radius:999px;background:none;color:var(--ink);font:400 var(--t-small) var(--body);text-align:left}
 button.tl{cursor:pointer}button.tl:hover:not(:disabled):not(.on){background:var(--raise)}button.tl:disabled{color:var(--mute);cursor:default}
-.tl code{margin-left:auto;font:400 10px var(--mono);color:var(--mute)}
+.tl code{margin-left:auto;font:400 12px var(--mono);color:var(--mute)}
 .tl.on{background:var(--ink);color:var(--ground)}.tl.on code{color:var(--ground);opacity:.6}
-.tl.soon{color:var(--mute)}.tl.soon code{border:1px dotted var(--mute);border-radius:999px;padding:0 6px;font:400 10.5px var(--body)}
+.tl.soon{color:var(--mute)}.tl.soon code{border:1px dotted var(--mute);border-radius:999px;padding:0 6px;font:400 12px var(--body)}
 /* THE PLACE REPORT (SPEC_place_report §3, §4, §5): #place/report hides the rest of Place and shows the sheet and the
    report's pages on a grey ground. The sheet is paper in both registers, sized in its own width (cqw), so on a phone it
    is the same sheet, smaller. In print only the sheet and the pages are left, the sheet A4 landscape through the named
@@ -389,11 +393,16 @@ body.preport .page[data-view="place"]>:not(#preport){display:none}
 .rpage .avk{font:400 10px var(--mono);color:var(--mute);margin-right:4px}
 .rpage .rblind{margin:0 0 3px;padding:0;font:400 11px/1.45 var(--body);list-style:none}.rpage ul.rblind li{margin:0 0 2px}.rblind code{font-size:10px}
 .prbar #prnote{flex-basis:100%;margin:0}
+.rfc td{padding:5px 10px 5px 0;font-size:12px;vertical-align:top}.rfc td b{font-weight:500}.rfc small{display:block;font:400 10px var(--mono);color:var(--mute)}.rfcn p{margin:3mm 0 0;font:400 11.5px/1.45 var(--body);max-width:72ch}
 .rcake th,.rcake td{padding:2px 8px 2px 0;font-size:11px}.rcake th[colspan]{padding-top:8px;color:var(--ink)}.rcake code{font-size:10px}
 @media (max-width:480px){.psheets{padding:8px}.rpage{padding:16px}}
 @page sheet{size:A4 landscape;margin:0}
 @page report{size:A4 portrait;margin:0}
 @media print{
+  body.pweekly>:not(#wpages){display:none!important}
+  body.pweekly #wpages{display:block!important}
+  body.pweekly .wpage{page:weekly;break-inside:avoid}
+  body.pweekly .wpage:not(:last-child){break-after:page}
   body.preport>:not([data-view="place"]),body.preport .prbar{display:none!important}
   body.preport .page[data-view="place"]{max-width:none;margin:0;padding:0;border:0;background:none}
   body.preport .psheets{display:block;padding:0;background:none}
@@ -402,7 +411,7 @@ body.preport .page[data-view="place"]>:not(#preport){display:none}
   body.preport .psheets>:not(:last-child){break-after:page}
 }
 /* EVOLUTION VARIATION (6 Nov 2026): the screen Place has had since 4 Nov, given to Now's day and Node's flow, with
-   OP-XY's header ramp on top (name cell, value cell, in grey steps from black to white, a second row under each) and an
+   a header ramp on top (name cell, value cell, in grey steps from black to white, a second row under each) and an
    info line at the foot. Same tokens as .mapc (doors-placemap.js PAL.dark), same bezel; no hue the layer lacks. */
 .scr{--ink:#F9F5F2;--ground:#17191D;--mute:#A3A19F;--dim:#8A8886;--hair:#3A3F47;--raise:#2B2E34;--cells:#7FA5E8;--satellite-only:#FF931E;
   margin:20px 6px 6px;border-radius:10px;overflow:hidden;background:var(--ground);color:var(--ink);box-shadow:0 0 0 1px #000,0 0 0 5px #1b1b1b,0 0 0 6px #000}
@@ -442,19 +451,19 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .mapc:fullscreen{margin:0;border-radius:0;box-shadow:none}.mapc:fullscreen .mapw{display:flex;flex-direction:column;height:100%}.mapc:fullscreen #map{flex:1;height:auto}
 /* the download menu beside the column, and the base switch beside the zoom (SPEC_place_microgis §4) */
 .dlmenu{position:absolute;right:calc(var(--k) + 24px);top:12px;z-index:5;width:250px;padding:6px;color:var(--ink)}.dlmenu[hidden],.pbase[hidden]{display:none}
-.dlmenu .dlh{margin:0;padding:4px 8px 6px;font:400 10.5px var(--body);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlmenu .dlh{margin:0;padding:4px 8px 6px;font:400 12px var(--body);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dlmenu button{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--k);padding:0 8px;border:0;border-radius:6px;background:none;color:var(--ink);font:400 12.5px var(--body);text-align:left;cursor:pointer}
 .dlmenu button:hover:not(:disabled){background:var(--raise)}.dlmenu button:disabled{color:var(--mute);cursor:default}
-.dlmenu code{margin-left:auto;font:400 10px var(--mono);color:var(--mute)}.dlmenu hr{border:0;border-top:1px solid var(--hair);margin:5px 2px}.dlmenu .err{margin:6px 8px 2px;font:400 11px/1.4 var(--body)}
+.dlmenu code{margin-left:auto;font:400 12px var(--mono);color:var(--mute)}.dlmenu hr{border:0;border-top:1px solid var(--hair);margin:5px 2px}.dlmenu .err{margin:6px 8px 2px;font:400 12px/1.4 var(--body)}
 .pbase{position:absolute;right:calc(var(--k) + 24px);bottom:12px;z-index:3;display:flex;gap:2px;padding:3px;border-radius:999px}
-.pbase button{min-height:var(--k);padding:0 12px;border:0;border-radius:999px;background:none;color:var(--mute);font:400 11px var(--body);cursor:pointer}
+.pbase button{min-height:var(--k);padding:0 12px;border:0;border-radius:999px;background:none;color:var(--mute);font:400 12px var(--body);cursor:pointer}
 .pbase button[aria-pressed="true"]{background:var(--ink);color:var(--ground)}.mapc:has(.pbase:not([hidden])) #mapcredit{bottom:calc(var(--k) + 32px)}
 .mapc #mapbar{position:absolute;left:12px;bottom:12px;z-index:3;padding:0;border:0;display:block;max-width:calc(100% - var(--k) - 240px)}
 .scales{display:flex;gap:2px;padding:3px;border-radius:999px!important;overflow-x:auto;scrollbar-width:none}
-#mapbar .scales button{display:flex;gap:5px;align-items:center;width:auto;height:auto;min-height:var(--k);padding:0 12px;border:0;border-radius:999px;background:none;color:var(--mute);cursor:pointer;font:400 11px var(--body);white-space:nowrap}
-.scales b{font-weight:400}.scales span{font:400 10px var(--mono);opacity:.75}.scales button.leave span{text-decoration:underline dotted;text-underline-offset:2px}
+#mapbar .scales button{display:flex;gap:5px;align-items:center;width:auto;height:auto;min-height:var(--k);padding:0 12px;border:0;border-radius:999px;background:none;color:var(--mute);cursor:pointer;font:400 12px var(--body);white-space:nowrap}
+.scales b{font-weight:400}.scales span{font:400 12px var(--mono);opacity:.75}.scales button.leave span{text-decoration:underline dotted;text-underline-offset:2px}
 #mapbar .scales button.on{background:var(--ink);color:var(--ground)}
-.phour{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:0;min-height:var(--k);padding:0 6px;border-radius:999px;font:400 11.5px var(--mono);color:var(--ink);white-space:nowrap}
+.phour{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:0;min-height:var(--k);padding:0 6px;border-radius:999px;font:400 12px var(--mono);color:var(--ink);white-space:nowrap}
 .phour:empty{display:none}.phour b{font-weight:400;padding:0 8px}
 .phour button{width:var(--k);height:var(--k);border:0;border-radius:50%;background:none;color:var(--mute);cursor:pointer;font:400 14px var(--body)}.phour button:disabled{opacity:.35;cursor:default}
 .mapc .maplibregl-ctrl-scale{background:none;border:1px solid var(--mute);border-top:0;color:var(--mute);font:400 10px var(--mono);padding:0 5px;border-radius:0}
@@ -469,7 +478,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .dkeys{position:absolute;left:12px;top:12px;z-index:3;display:flex;flex-direction:column;width:112px;background:var(--chip);border:1px solid var(--hair);border-radius:10px;overflow:hidden}
 .dkh{padding:6px 10px 5px;border-bottom:1px solid var(--hair);font:400 var(--t-cap) var(--body);letter-spacing:.02em;color:var(--mute)}
 .dkeys button{width:100%;height:var(--k);position:relative;display:grid;grid-template-columns:var(--k) minmax(0,1fr) auto;align-items:center;padding:0 9px 0 0;border:0;background:none;color:var(--ink);font:400 var(--t-small) var(--body);text-align:left;cursor:pointer}
-.dkeys button svg{justify-self:center}.dkeys kbd{font:400 10px var(--mono);opacity:.6;text-transform:none;letter-spacing:0}
+.dkeys button svg{justify-self:center}.dkeys kbd{font:400 12px var(--mono);opacity:.6;text-transform:none;letter-spacing:0}
 .dkeys button.gap{text-transform:none;letter-spacing:0}  /* the page's .gap chip is uppercase; a key that opens a group is not one */
 .dkeys button+button{border-top:1px solid var(--hair)}.dkeys button.gap{border-top-width:5px}
 .dkeys button[aria-pressed="true"]{background:var(--ink);color:var(--ground)}.dkeys button:hover:not([aria-pressed="true"]){background:var(--raise)}
@@ -498,35 +507,41 @@ body:not(.classic) .hero .ladder.folded{display:none}
 /* the readout folds to a chip (Tomas, 5 Nov 2026): the tool, the open map, the live figure and a dot in the colour; a
    press opens the colours and the hint under it, a second press or Esc folds them */
 .dread{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:100%;color:var(--ink)}
-.dchip{display:flex;align-items:center;gap:8px;max-width:100%;min-height:var(--k);padding:0 12px;background:var(--chip);border:1px solid var(--hair);border-radius:999px;color:var(--ink);font:400 11px var(--body);cursor:pointer;white-space:nowrap}
+.dchip{display:flex;align-items:center;gap:8px;max-width:100%;min-height:var(--k);padding:0 12px;background:var(--chip);border:1px solid var(--hair);border-radius:999px;color:var(--ink);font:400 12px var(--body);cursor:pointer;white-space:nowrap}
 .dchip:hover{background:var(--raise)}.dchip[aria-expanded="true"]{border-color:var(--ink)}
 .dchip .dot{flex:none;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 1px var(--hair)}
 /* when the chip is short of room the map's name gives way first, then the tool's word; the figure last, and it ends in
    an ellipsis rather than spilling out. The figure's second half (" · 0.31 ha · 223 m round") is the open panel's on
    a screen under 900 px: the chip keeps the number and its unit */
 .dchip>*{min-width:0}.dchip .t{flex:0 10 auto;overflow:hidden;text-overflow:ellipsis}
-.dchip .m{flex:0 1000 auto;font:400 10px var(--mono);color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.dchip .m{flex:0 1000 auto;font:400 12px var(--mono);color:var(--mute);overflow:hidden;text-overflow:ellipsis}
 .dchip .v,.dfull .vf{flex:0 1 auto;font:400 13px var(--mono);letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis}.dchip .v:empty,.dfull .vf:empty{display:none}
-.dchip .v small,.dfull .vf small{margin-left:4px;font-size:10px;color:var(--mute)}.dchip .v small.more,.dfull .vf small.more{margin-left:0}
+.dchip .v small,.dfull .vf small{margin-left:4px;font-size:12px;color:var(--mute)}.dchip .v small.more,.dfull .vf small.more{margin-left:0}
 .dfull .vf{display:block;margin:2px 0 4px;white-space:normal}
 @container place (max-width:899px){.dchip .v small.more{display:none}}
 .dfull,.dform{background:var(--chip);border:1px solid var(--hair);border-radius:10px;padding:6px 10px 8px;color:var(--ink)}.dfull{align-self:stretch}.dfull[hidden],.dform[hidden]{display:none}
 /* the swatches are .dsw: .sw is the margin's sign class, 18 px wide */
-.dread .dsw{display:flex;flex-wrap:wrap;align-items:center}.dread .dsw em{margin-left:auto;font:normal 400 11px var(--body);color:var(--mute)}
+.dread .dsw{display:flex;flex-wrap:wrap;align-items:center}.dread .dsw em{margin-left:auto;font:normal 400 12px var(--body);color:var(--mute)}
 .dread .dsw button{flex:none;width:var(--k);height:var(--k);display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer}
 .dread .dsw i{width:14px;height:14px;border-radius:50%;display:block}.dread .dsw button[aria-pressed="true"] i{box-shadow:0 0 0 2px var(--ground),0 0 0 3px var(--ink)}
-.dread .hint{margin-top:2px;padding-top:5px;border-top:1px solid var(--hair);font:400 10.5px/1.4 var(--body);color:var(--mute)}
-.dread .err,.dform p{margin:6px 0 0;font:400 11px/1.4 var(--body);color:var(--ink)}.dform p{color:var(--mute)}
-.dform label{display:flex;flex-direction:column;gap:2px;margin-bottom:6px;font:400 10.5px var(--body);color:var(--mute)}
+.dread .hint{margin-top:2px;padding-top:5px;border-top:1px solid var(--hair);font:400 12px/1.4 var(--body);color:var(--mute)}
+.dread .err,.dform p{margin:6px 0 0;font:400 12px/1.4 var(--body);color:var(--ink)}.dform p{color:var(--mute)}
+.dform label{display:flex;flex-direction:column;gap:2px;margin-bottom:6px;font:400 12px var(--body);color:var(--mute)}
 .dform input,.dform textarea,.dform select{min-height:var(--k);padding:0 8px;border:1px solid var(--hair);border-radius:6px;background:var(--ground);color:var(--ink);font:400 var(--t-small) var(--body)}
 .dform textarea{padding:8px;resize:vertical}.dform .acts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
 .dform button{min-height:var(--k);padding:0 14px;border:1px solid var(--hair);border-radius:999px;background:none;color:var(--ink);font:400 var(--t-small) var(--body);cursor:pointer}
 .dform button:hover{background:var(--raise)}.dform .caps{display:flex;flex-direction:column;max-height:220px;overflow:auto;margin-top:6px}
-.dform .caps button{border-radius:6px;text-align:left}.dform .caps small{font:400 10px var(--mono);color:var(--mute)}
+.dform .caps button{border-radius:6px;text-align:left}.dform .caps small{font:400 12px var(--mono);color:var(--mute)}
 /* under the screen: the status line (the inspector), then the marks around the house, nearest first */
-#facts.inspect{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:12px 6px 8px;font:400 10.5px/1.5 var(--mono);color:var(--mute)}
+#facts.inspect{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:12px 6px 8px;font:400 12px/1.5 var(--mono);color:var(--mute)}
 #facts b{font-weight:500;color:var(--ink)}#facts .fi small{color:var(--mute);font:inherit;margin-right:6px}#facts .hint{margin-left:auto}#facts .said{font-family:var(--body)}
 #facts .pb{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;border-top:1px solid var(--hair);padding-top:6px}
+/* a community node's territory under the screen: the count, then one swatch per value, as the map draws it */
+#pterr{padding:4px 6px 12px;font:400 var(--t-cap)/1.5 var(--mono);color:var(--mute)}#pterr .tl{margin:0 0 6px;font:600 var(--t-small) var(--body);color:var(--ink)}
+#pterr .tleg{display:flex;flex-wrap:wrap;gap:6px 16px}#pterr .tleg span{display:inline-flex;align-items:center;gap:6px}#pterr b{font-weight:500;color:var(--ink)}#pterr .fine{margin:8px 0 0}
+.tc{width:14px;height:12px;display:inline-block;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:var(--hair)}
+.tc.own{background:var(--cells)}.tc.child{background:color-mix(in srgb,var(--ink) 45%,transparent)}.tc.read{background:color-mix(in srgb,var(--cells) 30%,transparent)}
+.tc.station{background:var(--ink);-webkit-mask:radial-gradient(circle,transparent 3px,var(--ink) 3.5px);mask:radial-gradient(circle,transparent 3px,var(--ink) 3.5px)}.tc.mesh{background:repeating-linear-gradient(90deg,var(--ink) 0 3px,transparent 3px 6px)}.tc.unread{background:color-mix(in srgb,var(--mute) 30%,transparent)}
 #pmargin{padding:0 6px 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));column-gap:24px}
 #pmargin .pmh,#pmargin .fine{grid-column:1/-1}#pmargin .fine{margin:10px 0 0}
 #pmargin .mr{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:32px;width:100%;padding:0;border:0;border-bottom:1px solid var(--hair);background:none;color:var(--ink);text-align:left;font:400 var(--t-small)/1.25 var(--body)}
@@ -674,6 +689,8 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .sconfirm li .why{display:inline-block;border:1px solid var(--ink);padding:0 5px;font:600 var(--t-cap) var(--mono);letter-spacing:.04em}
 .sconfirm li p{margin:6px 0 0;font-size:var(--t-small);color:var(--mute);max-width:72ch}
 .sconfirm .acts{display:flex;gap:10px;flex-wrap:wrap}
+/* the list of sensors a pair could be named for (doors-data.js calibratePick): the date and its button on one line */
+.cpick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0}.chow{margin:8px 0}.chow ol{margin:6px 0 0;padding-left:20px}
 @media (max-width:760px){.dpane{padding-left:0}#metrics .fam{grid-template-columns:minmax(0,1fr)}#metrics .fh{border-right:0;border-bottom:1px solid var(--hair);flex-direction:row}
   #metrics .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ar summary{grid-template-columns:3.6em minmax(0,1fr) auto;gap:10px}.ar summary .ay{display:none}
   /* the tab bar on a phone: every tab on screen, wrapping into a second row of 44 px targets, and held under the top as the tab scrolls */
@@ -681,7 +698,12 @@ body:not(.classic) .hero .ladder.folded{display:none}
   .dgrid .snav a{flex:1 0 auto;justify-content:center;border-bottom:1px solid var(--hair)}
   /* the ledger on a phone: the time and the stage on one line, what it answered under them at full width */
   .tbl.ledger tr{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;border-bottom:1px solid var(--hair)}.tbl.ledger tr:first-child{display:none}
-  .tbl.ledger td{border-bottom:0}.tbl.ledger td:nth-child(4){grid-column:1 / -1;padding-top:0}}
+  .tbl.ledger td{border-bottom:0}.tbl.ledger td:nth-child(4){grid-column:1 / -1;padding-top:0}
+  /* Corrections on a phone: sensor, measured and corrected on one line, then against, the checked days and the state each at full width */
+  .tbl.ctab thead{display:none}.tbl.ctab tr{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);column-gap:12px;border-bottom:1px solid var(--hair)}
+  .tbl.ctab tbody td:nth-child(n){border-bottom:0;padding-left:0;white-space:normal}.tbl.ctab td:nth-child(n+4),.tbl.ctab td[colspan]{grid-column:1 / -1;padding-top:0;text-align:left}
+  .tbl.ctab td:nth-child(2)::before{content:'measured'}.tbl.ctab td:nth-child(3)::before{content:'corrected'}
+  .tbl.ctab td:nth-child(-n+3).n::before{display:block;color:var(--mute);font:500 var(--t-cap) var(--mono)}}
 .dh{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}.dh h2{margin-bottom:4px}
 .gh{margin:16px 0 4px;padding-bottom:4px;border-bottom:1px solid var(--ink)}
 .srow{display:grid;grid-template-columns:minmax(0,1fr) 300px 80px;gap:16px;align-items:center;padding:4px 0;border-bottom:1px solid var(--hair)}
@@ -691,6 +713,32 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .linep{stroke:var(--signal-worse);stroke-dasharray:6 4;stroke-width:1.5}
 .axis{display:grid;grid-template-columns:minmax(0,1fr) 300px 80px;gap:16px;padding-top:4px}
 .sms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+/* the Report tab (doors-data.js reportBlock): pickers on one wrapping line, the sensor list in columns, a filter that hides rows */
+.rpick{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;margin:0 0 14px}.rpick label{display:flex;flex-direction:column;gap:4px;font-size:var(--t-cap)}
+.rpick select,.rpick input{min-height:36px;border:1px solid var(--hair);background:var(--ground);color:var(--ink);padding:0 8px;font:var(--t-small) var(--body)}
+.rpick input[type=number]{width:7ch}.rfind{width:min(340px,100%)}.rlang button{border:0;background:none;color:var(--ink);padding:0;font:var(--t-small) var(--body);cursor:pointer;min-height:36px}.rlang button[aria-pressed=true]{font-weight:600;text-decoration:underline;text-underline-offset:3px}.tbl.rep td:first-child{white-space:nowrap;font-family:var(--mono)}
+.rtags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.rtags button{border:1px solid var(--ink);background:none;color:var(--ink);padding:2px 8px;font:var(--t-small) var(--body);cursor:pointer}
+.rlist{columns:3 220px;column-gap:18px;max-height:260px;overflow:auto;border-top:1px solid var(--hair);padding-top:6px}.rlist h4{margin:6px 0 2px;font:500 var(--t-cap) var(--mono);text-transform:uppercase;color:var(--mute)}
+.rlist label{display:flex;gap:6px;align-items:baseline;font-size:var(--t-small);padding:2px 0;break-inside:avoid}.rlist label[hidden]{display:none}
+.tbl td.wr,.tbl td.wr b{color:var(--signal-worse)}
+.rtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:14px 0 6px}.rtile{border:1px solid var(--hair);padding:8px 10px;min-width:0}
+.rtile b{display:block;font:600 22px/1.15 var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rtile span{display:block;font:400 var(--t-cap)/1.3 var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}.rtile.wr b{color:var(--signal-worse)}
+.rgrid{border-collapse:collapse;font-size:var(--t-small)}.rgrid th{font:400 var(--t-cap) var(--mono);color:var(--mute);padding:0 2px 4px;text-align:center}.rgrid th.n,.rgrid td.n{text-align:right;padding-left:10px;font-family:var(--mono);white-space:nowrap}.rgrid td{padding:2px}.rgrid td:first-child{padding-right:12px;white-space:nowrap}
+.blk{display:inline-block;min-width:36px;height:24px;line-height:24px;text-align:center;font:600 12px var(--mono);vertical-align:middle}
+.blk.aqi-0{background:var(--aqi-0);color:var(--aqi-0-ink)}.blk.aqi-1{background:var(--aqi-1);color:var(--aqi-1-ink)}.blk.aqi-2{background:var(--aqi-2);color:var(--aqi-2-ink)}.blk.aqi-3{background:var(--aqi-3);color:var(--aqi-3-ink)}.blk.aqi-4{background:var(--aqi-4);color:var(--aqi-4-ink)}
+.blk.nc{background:color-mix(in srgb,var(--mute) 30%,transparent)}.blk.aqi-4{box-shadow:inset 0 0 0 1px var(--mute)}.blk.nb{background:var(--raise);color:var(--ink)}.blk.nb.bad,.blk.edge{box-shadow:inset 0 0 0 3px var(--signal-worse)}
+.rbtns{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}.rshare{border:1px solid var(--hair);padding:12px;margin:8px 0}.rshots{display:flex;flex-wrap:wrap;gap:16px}
+.rshots figure{margin:0;display:flex;flex-direction:column;gap:6px;max-width:270px}.rshots canvas{width:270px;height:auto;display:block;border:1px solid var(--hair)}
+.rlegend{font-size:var(--t-cap);color:var(--mute);line-height:2}.rlegend .blk{min-width:16px;height:12px;line-height:12px;margin-left:6px}.sms .alln{fill:none;stroke:var(--ink);stroke-width:1.2;stroke-dasharray:6 4;opacity:.7}.sms .bar{fill:var(--ink);opacity:.75}
+@page weekly{size:A4 portrait;margin:0}
+/* the weekly report's PDF (doors-data.js printWeekly): paper whatever the screen's register, the air colours printed as they are.
+   A block with its foot pinned, not a flex column: Chrome split a flex page's chart onto an extra Letter page (23 Nov 2026). */
+.wpage{--ink:#171717;--mute:#6B6B66;--dim:#8A8580;--hair:#D9D4CE;--raise:#F3F0EA;--ground:#FFFFFF;background:#fff;color:var(--ink);width:210mm;height:296mm;box-sizing:border-box;padding:14mm 15mm 12mm;position:relative;font:400 10pt/1.4 var(--body);-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden}
+.wpage h1{font:800 22pt/1.1 var(--body);margin:2mm 0 1mm}.wpage h3{font:700 11pt var(--body);margin:5mm 0 2mm}.wpage .wk{font:600 8pt var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.wpage .sub{color:var(--mute)}.wpage .rtiles{grid-template-columns:repeat(4,1fr)}.wpage .rtile b{font-size:16pt}.wpage svg{width:125mm;height:auto}
+.wpage .lnp{fill:none;stroke:var(--ink);stroke-width:1.4}.wpage .bar{fill:var(--ink);opacity:.75}.wpage .grid{stroke:var(--hair)}.wpage svg text{fill:var(--mute);font:400 9px var(--mono)}.wpage td.wr{color:var(--signal-worse)}.wpage .how p{margin:0 0 2mm;color:var(--mute);font-size:9pt}
+.wpage .wfoot{position:absolute;left:15mm;right:15mm;bottom:12mm;display:flex;justify-content:space-between;gap:6mm;border-top:1px solid var(--hair);padding-top:2mm;font:400 7.5pt var(--mono);color:var(--mute)}
+.wpage .tbl{font-size:8.5pt}
 .sm{margin:0}.sm figcaption{font-size:var(--t-small);margin-bottom:2px}.sm svg{width:100%;height:auto;display:block}
 .sm .grid{stroke:var(--hair)}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:48px}
@@ -799,21 +847,26 @@ body:not(.classic) .hero .ladder.folded{display:none}
 
 
 /* ================= FLOW: the node by scale (R37) ================= */
-:root{--motion-replay-loop:30s}   /* PROPOSED for the layer (R38, replaces R37's --motion-replay-hour): any window, 6 or 24 hours, replayed in 30 s */
+:root{--motion-replay-loop:30s}
+/* THE AIR INDEX (23 Nov 2026, amendment to the layer: planetai-design references/planetai-layer.md, "Air index"). Indonesia's
+   ISPU bands for a PM2.5 or PM10 24-hour mean, good to dangerous, as BACKGROUNDS that mean a band: allowed only where an air
+   reading is drawn (Data › Report, its PDF and its share images). The same in both registers. Each band has its number
+   colour, at 4.5:1 or better (tests/test_weekly.py measures it), dark on the green and the yellow so the hues stay ISPU's. */
+:root{--aqi-0:#3DAE57;--aqi-0-ink:#111111;--aqi-1:#2563C9;--aqi-1-ink:#FFFFFF;--aqi-2:#F2C230;--aqi-2-ink:#111111;--aqi-3:#C8331F;--aqi-3-ink:#FFFFFF;--aqi-4:#111111;--aqi-4-ink:#FFFFFF}   /* PROPOSED for the layer (R38, replaces R37's --motion-replay-hour): any window, 6 or 24 hours, replayed in 30 s */
 .fc{display:grid;grid-template-columns:10px minmax(0,1fr) auto 48px;gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--hair)}
 .fc i{width:8px;height:8px;background:var(--ink);align-self:center}.fc.red i{background:var(--signal-worse)}.fc.green i{background:var(--rings)}.fc.blue i{background:var(--cells)}.fc.none i{background:none;border:1px dashed var(--mute)}
 .fc span{font-size:var(--t-small);font-weight:600}.fc small{display:block;font:500 var(--t-cap) var(--mono);color:var(--mute);font-weight:500}
 .fc b{font:600 var(--t-read)/1 var(--num-face);text-align:right}.fc em{font:500 var(--t-cap) var(--mono);color:var(--mute);font-style:normal;text-align:right}
 .flowtime{display:flex;align-items:flex-end;gap:10px;margin-top:8px;flex-wrap:wrap}
-.flowtime .seg{display:flex;border:1px solid var(--ink)}.flowtime .seg button{background:none;border:0;padding:0 9px;height:26px;font:500 11px var(--mono);cursor:pointer}
+.flowtime .seg{display:flex;border:1px solid var(--ink)}.flowtime .seg button{background:none;border:0;padding:0 9px;height:26px;font:500 12px var(--mono);cursor:pointer}
 .flowtime .seg button+button{border-left:1px solid var(--ink)}.flowtime .seg button.on{background:var(--ink);color:var(--ground)}
 .flowtime > .k{flex-basis:100%;margin-top:2px}
 .fkey{position:absolute;right:0;bottom:0;padding:10px 12px;background:var(--ground);font:500 var(--t-cap)/1.45 var(--mono);color:var(--mute);pointer-events:none}
 .fkey p{margin:0;white-space:nowrap}.fkey b{color:var(--ink);font-weight:600}.fkey .k{margin-bottom:4px}
-.flowtime .play{background:none;border:1px solid var(--ink);width:30px;height:26px;cursor:pointer;font:600 11px var(--mono)}
+.flowtime .play{background:none;border:1px solid var(--ink);width:30px;height:26px;cursor:pointer;font:600 12px var(--mono)}
 .flowtime .hours{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));flex:1;min-width:280px;border-bottom:1px solid var(--ink)}
 .flowtime .h{position:relative;height:30px;background:none;border:0;border-left:1px solid var(--hair);padding:0;cursor:pointer}
-.flowtime .h span{position:absolute;left:2px;top:0;font:500 10px var(--mono);color:var(--mute)}
+.flowtime .h span{position:absolute;left:2px;top:0;font:500 12px var(--mono);color:var(--mute)}
 .flowtime .h.on{background:var(--raise);border-bottom:3px solid var(--ink)}
 .flowtime .h .a{position:absolute;left:3px;bottom:2px;width:4px;background:var(--signal-worse)}
 .flowtime .h .b{position:absolute;right:3px;bottom:3px;width:7px;height:7px;border:1.5px solid var(--rings);border-radius:50%}
@@ -832,9 +885,13 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .ft{font:600 var(--t-small) var(--body)!important;fill:var(--ink)!important}.fn{font:500 var(--t-cap) var(--mono)}
 .fname{font:700 17px var(--display)!important;fill:var(--ink)!important}
 .fdot{fill:var(--ink)}
+#netview svg{display:block;max-width:100%;height:auto}.nnode{fill:var(--ink)}.narr{fill:var(--ink);fill-opacity:.6}
+.nfill{fill:var(--ink)}.nquiet{fill:none;stroke:var(--ink);stroke-width:1.3}.nroom{fill:none;stroke:var(--mute);stroke-dasharray:3 3}
+.ncell{fill:none;stroke:var(--cells);stroke-width:1.5}.ncell.on{fill:var(--cells);fill-opacity:.2}
+#ledger-node{margin:8px 0 28px}#ledger-node h3{font:600 var(--t-cap) var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:18px 0 6px}
 #world svg{display:block;width:auto;max-width:100%;height:auto;max-height:33vh}   /* a third of the screen at most: the list above says it */
 #world .land{fill:var(--ink);fill-opacity:.12}   /* as the landing: land carries weight under the grid */
-.h3grid{fill:none;stroke:var(--ink);stroke-width:.4;opacity:.5}.h3lit{fill:var(--cells);fill-opacity:.13;stroke:var(--cells);stroke-width:1.5}
+.h3grid{fill:none;stroke:var(--ink);stroke-width:.4;opacity:.5}.h3lit{fill:var(--cells);fill-opacity:.13;stroke:var(--cells);stroke-width:1.5}.h3heard{fill:none;stroke:var(--cells);stroke-width:1.2;stroke-dasharray:3 3}
 
 @media (max-width:1080px){
   .face{grid-template-columns:minmax(0,1fr);grid-template-areas:"kick" "l" "r" "td" "rm" "l2" "al" "bd"}.rcol{margin-top:28px}
@@ -853,7 +910,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
     padding:4px 16px 24px;border:0;border-top:1px solid var(--ink);background:var(--ground)}
   .bench[data-sheet="cake"] #cake{display:block}
   .bench[data-sheet="cake"] .psbar{position:fixed;left:0;right:0;bottom:60vh;z-index:51;margin:0;padding:8px 16px;background:var(--ground)}
-  #facts.inspect{order:4}#pmargin{order:5;grid-template-columns:minmax(0,1fr)}#pmargin .mr{min-height:44px}
+  #facts.inspect{order:4}#pterr{order:5}#pmargin{order:5;grid-template-columns:minmax(0,1fr)}#pmargin .mr{min-height:44px}
   .ly,.ly.new,.tl,.spd summary{min-height:44px}#pchange .pair{grid-template-columns:minmax(0,1fr)}
   #mapcredit{position:static;max-width:none;padding:4px 12px 6px;text-align:left}
   /* the screen's chrome (§10): the hour, the rungs and the base down the top left, the column and the zoom down the right,
@@ -887,7 +944,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
   .face{padding-top:14px}.kick .now,.kick .kr a{min-height:44px;display:inline-flex;align-items:center}
   .kick .kr a{min-width:44px}.foot a,.foot button.linkish{min-height:44px;display:flex;align-items:center}
 }
-/* ---- Set up (doors-setup.js): mono's grid — 1px ink rules, square, outlined; Linear's section list and rows ---- */
+/* ---- Set up (doors-setup.js): the node's grid — 1px ink rules, square, outlined; a section list and rows ---- */
 #setupv2 .sh{border-bottom:1px solid var(--ink);padding-bottom:18px}
 #setupv2 .sh h1{margin-top:8px}
 .sgrid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:0;align-items:start}
@@ -1000,9 +1057,9 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .asking .big small{font:600 14px var(--mono);letter-spacing:0;margin-left:8px}
 .asking .meters{display:grid;gap:4px;margin:12px 0 0}
 .asking .meters .r{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:center}
-.asking .meters .k{font:500 10.5px var(--mono);letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
+.asking .meters .k{font:500 12px var(--mono);letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
 .asking .meters .meter{height:10px;width:100%}
-.asking .rule{font:400 11.5px/1.6 var(--body);color:var(--mute);margin:14px 0 0;max-width:38ch}
+.asking .rule{font:400 12px/1.6 var(--body);color:var(--mute);margin:14px 0 0;max-width:38ch}
 @media (max-width:900px){.asking.on{grid-template-columns:minmax(0,1fr)}.asking .frame{aspect-ratio:auto;height:min(38vh,72vw)}}
 .asking .brand{grid-column:1 / -1;margin:0;font:500 var(--t-cap) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
 .asking .brand b{color:var(--ink);font-weight:800}
@@ -1014,12 +1071,11 @@ body:not(.classic) .hero .ladder.folded{display:none}
 @media (scripting: none){.asking{display:none !important}}
 
 /* ===================================================================================================================
-   VARIATION · FIELD SYNTHESIZER (6 Nov 2026), after Stitch's "Field Synthesizer & Instrument Interface" export
-   (DESIGN.md + code.html in planetai-design/prototypes/dashboard-variation-evolve/reference/). An evolution of the
-   doors as they ship: the same pages, parts, words and data, in the export's chassis. Dark is this variation's
+   VARIATION · FIELD SYNTHESIZER (6 Nov 2026), an instrument-panel chassis for the doors.
+   An evolution of the doors as they ship: the same pages, parts, words and data, in that chassis. Dark is this variation's
    default. Its two accents keep one job each: amber is what is engaged (the open door, a pressed answer, a live
    source), cyan is the signal (the current hour, a cell, a source partly read). Red stays the layer's, a reading over
-   its line. Faces are the node's own: Funnel Sans for Space Grotesk, JetBrains Mono for Space Mono.
+   its line. Faces are the node's own: Funnel Sans and JetBrains Mono.
    =================================================================================================================== */
 :root[data-theme="dark"]{--ground:#0E0E10;--ink:#F4F4F5;--mute:#A1A1AA;--dim:#71717A;--hair:#232326;--raise:#1A1A1E;
   --card:#141416;--wire:#323236;--wire-on:#52525B;--amber:#F59E0B;--cyan:#38BDF8;--cells:#38BDF8;--prov:#F4F4F5;--doc:#141416;--doc-line:#323236}
@@ -1033,7 +1089,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 #asof::before{content:"";display:inline-block;width:6px;height:6px;background:var(--amber);margin-right:7px;vertical-align:1px}
 .bar{border-bottom-color:var(--hair);background:var(--ground)}
 /* provenance as a micro-badge: a square LED, then the word. live engaged (amber), partial signal (cyan), the rest slate */
-.pill{border-color:var(--wire);background:var(--ground);gap:6px;font-weight:700;font-size:11px}
+.pill{border-color:var(--wire);background:var(--ground);gap:6px;font-weight:700;font-size:12px}
 .pill::before{content:"";width:5px;height:5px;flex:none;background:var(--dim)}
 .pill.pv-live::before{background:var(--amber)}.pill.pv-partial::before{background:var(--cyan)}
 .pill svg.sg{display:none}
@@ -1057,7 +1113,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 /* rack-mount rows: the issues around the house as cards in a column; the one in front inverts */
 .rcol .rows{border-top:0;display:grid;gap:8px}.rcol .row{border:1px solid var(--wire);background:var(--ground)}
 .rcol .row[aria-pressed="true"]{background:var(--ink);color:var(--ground);border-color:var(--ink)}
-/* the screen, as the export's oscilloscope: square, a #0E0E10 ground, a faint reticle */
+/* the screen, as an oscilloscope: square, a #0E0E10 ground, a faint reticle */
 .scr{border-radius:0!important;box-shadow:none!important;border:1px solid var(--wire);margin:14px 0 0!important;--ground:#0A0A0C;--cells:#38BDF8;--hair:#26262B}
 .scr .sbody{background-image:radial-gradient(rgba(244,244,245,.09) 1px,transparent 1.2px);background-size:24px 24px}
 /* the readout strip at the screen's head: cells side by side, a label over a value (not a grey ramp in this variation) */
@@ -1070,7 +1126,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .ladder.enc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;border-top:0;padding-top:0;margin-top:14px}
 .enc .knob{border:1px solid var(--wire);background:var(--ground);padding:10px;min-width:0;display:flex;flex-direction:column;gap:6px}
 .enc .kh{display:flex;justify-content:space-between;align-items:center;gap:6px;font:700 var(--t-cap) var(--mono);text-transform:uppercase;letter-spacing:.1em}
-.enc .kh .pill{font-size:10px;padding:1px 5px}
+.enc .kh .pill{font-size:12px;padding:1px 5px}
 .enc svg{width:100%;max-width:120px;height:auto;align-self:center;display:block}
 .enc .kf{display:block;max-width:100%;font:500 var(--t-cap) var(--mono);color:var(--mute);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.enc .knob>*{min-width:0;max-width:100%}
 .foot{border-top-color:var(--hair)}
@@ -1107,7 +1163,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .tile .th{display:flex;align-items:center;gap:7px;padding:8px 10px;border-bottom:1px solid var(--hair);min-width:0}
 .tile .th .led{width:7px;height:7px;flex:none;background:var(--dk)}
 .tile .th b{font:700 var(--t-cap) var(--mono);text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.tile .th .pill{margin-left:auto;font-size:10px;padding:1px 5px}
+.tile .th .pill{margin-left:auto;font-size:12px;padding:1px 5px}
 .tile .tx{background:none;border:1px solid var(--wire);color:var(--mute);width:24px;height:24px;flex:none;cursor:pointer;font:400 14px/1 var(--mono);padding:0}
 .tile .tx:hover{color:var(--ink);border-color:var(--wire-on)}
 .tile .tb{flex:1;background:#0A0A0C;background-image:radial-gradient(rgba(244,244,245,.08) 1px,transparent 1.2px);background-size:20px 20px;min-height:110px;color:#F4F4F5}
@@ -1115,7 +1171,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .tile .tf{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 10px;border-top:1px solid var(--hair);min-width:0}
 .tile .tv{font:600 18px var(--mono);color:var(--dk);white-space:nowrap}.tile .tv small{font-size:var(--t-cap);color:var(--mute);margin-left:3px}
 .tile .ts{font:500 var(--t-cap) var(--mono);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.tile .kinds{display:flex;gap:0;border:1px solid var(--wire)}.tile .kinds button{background:none;border:0;border-right:1px solid var(--wire);color:var(--mute);font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:3px 6px;cursor:pointer;min-height:24px}
+.tile .kinds{display:flex;gap:0;border:1px solid var(--wire)}.tile .kinds button{background:none;border:0;border-right:1px solid var(--wire);color:var(--mute);font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:3px 6px;cursor:pointer;min-height:24px}
 .tile .kinds button:last-child{border-right:0}.tile .kinds button[aria-pressed="true"]{background:var(--amber);color:#0E0E10}
 .tile .tk{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:0 10px 8px}
 .tile.add{align-items:center;justify-content:center;gap:10px;border-style:dashed;cursor:pointer;color:var(--mute);font:600 var(--t-cap) var(--mono);text-transform:uppercase;letter-spacing:.08em}
@@ -1136,7 +1192,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .fpr .m{font:600 var(--t-small) var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fpr .s{font:500 var(--t-cap) var(--mono);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fpr .v{font:600 var(--t-small) var(--mono);color:var(--dk);text-align:right;white-space:nowrap}.fpr svg{width:80px;height:20px;display:block}
 .fpr.off{cursor:default;opacity:.62}.fpr.off .v{color:var(--mute);font-weight:500}
-.fpr .on{font:700 10px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
+.fpr .on{font:700 12px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
 /* ROUND 3: Now with no dead space. Both columns are stacks of modules and end on the same line: the grid stretches
    them, and the last module of the shorter one grows (Tomas, 7 Nov: "so it does not have empty spaces like the one
    below the map"). What to do opens the right column, beside the moment it is about. */
@@ -1198,7 +1254,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .phd .sure{display:flex;gap:8px;align-items:center;font-size:var(--t-small);color:var(--mute)}
 .pgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.pgrid .tile.w2{grid-column:span 2}.pgrid .tile{min-height:230px}
 .pgrid .tile.w2 .tb{min-height:140px}
-.tile .tw{background:none;border:1px solid var(--wire);color:var(--mute);height:24px;flex:none;cursor:pointer;font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:0 6px}
+.tile .tw{background:none;border:1px solid var(--wire);color:var(--mute);height:24px;flex:none;cursor:pointer;font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:0 6px}
 .tile .tw[aria-pressed="true"]{color:var(--ink);border-color:var(--wire-on)}
 .pn{padding:4px 16px 16px}.pn label{display:block;font:700 var(--t-cap) var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--mute);margin:14px 0 6px}
 .pn input[type=text]{width:100%;min-height:42px;border:1px solid var(--wire);background:#0A0A0C;color:var(--ink);padding:0 10px;font:var(--t-body) var(--body)}
@@ -1214,6 +1270,29 @@ body:not(.classic) .hero .ladder.folded{display:none}
   .bar:has(.doors a.pg) .doors .pgadd{flex:0 0 44px;border-top:1px solid var(--wire);min-height:44px}}
 @media (max-width:520px){.bgrid{grid-template-columns:minmax(0,1fr)}.fpr{grid-template-columns:9px minmax(0,1fr) 70px;}.fpr .s,.fpr svg{display:none}}
 @media (max-width:640px){.ladder.enc{grid-template-columns:repeat(2,minmax(0,1fr))}.face .hero,.face .todo,.face .nxpart,.face .rcol,.dsec{padding:0 10px 12px}.nh:not(.wnarr>.nh){margin:0 -10px 12px!important;padding:12px 10px!important}}
+/* ---- 28 Nov 2026 revision: controls a finger can hit, a header that leaves the phone its screen ---- */
+/* every control in the bar is at least 40 px on a desk and 44 px under a finger */
+.doors a,.reg button,#layout-switch{min-height:40px}.iconbtn{width:40px;height:40px}.bar .iconbtn+.iconbtn{margin-left:-8px}
+.doors .pgadd{min-height:40px}
+@media (pointer:coarse){.doors a,.reg button,#layout-switch,.doors .pgadd{min-height:44px}.iconbtn{width:44px;height:44px}
+  .rseg button,.rfind input,.rfind button,.prbar .reg button{min-height:44px}#layout-switch{display:inline-flex;align-items:center}}
+/* on a phone the name, its kind and the three icons share the first row; the doors take the second; the register,
+   the time and the phone link the third. Before, the icons fell to a row of their own and the bar ran four rows. */
+@media (max-width:480px){
+  .bar{row-gap:8px}
+  .who{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;overflow:hidden;white-space:nowrap}
+  .who small{display:none}
+  .who .kind{margin:3px 0 0;padding:1px 5px}
+  .iconbtn{order:0}.bar .iconbtn+.iconbtn{margin-left:-9px}
+  .doors{order:2}.reg{order:3}#layout-switch{order:4}#asof{order:5;margin-left:auto;text-align:right;line-height:1.35}
+}
+/* the report's sheets keep to the screen: an auto track grew to the sheet's own width and the page scrolled sideways */
+.psheets{grid-template-columns:minmax(0,1fr)}
+/* a narrow Wall: the map's name keeps the left half and its credit the right, where they used to print over each other */
+@media (max-width:760px){#wallv .maplibregl-ctrl-top-right{max-width:50%}#wallv .maplibregl-ctrl-attrib{text-align:right}
+  #wallv .wwhere{max-width:46%;flex-wrap:wrap;row-gap:2px}}
+/* under a finger the back strip is always shown (above), so what sits at the map's top moves below it */
+@media (any-pointer:coarse){#wallv .maplibregl-ctrl-top-right{top:calc(44px + 2.4vh + 4px)}#wallv .wwhere{top:calc(44px + 2.4vh + 10px)}}
 </style>
 </head>
 <body>
@@ -1240,7 +1319,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
   <nav class="doors" aria-label="Doors"><a href="#now" data-v="now">Now</a><a href="#place" data-v="place">Place</a><a href="#node" data-v="node">Node</a><a href="#data" data-v="data">Data</a><a href="#wall" data-v="wall">Wall</a></nav>
   <span class="sp"></span>
   <a class="proto relnote" id="relnote" href="#setup/updates" title="What changed, and how to update" hidden></a>
-  <a id="layout-switch" href="/?layout=mobile" title="Open the phone page">Phone view</a>
+  <a id="layout-switch" href="?layout=mobile" title="Open the phone page">Phone view</a>
   <span class="proto" id="asof"></span>
   <div class="reg" role="group" aria-label="Register"><button data-r="light" class="on">PAPER</button><button data-r="dark">DARK</button></div>
   <a class="iconbtn" href="https://planetai.fab.city/docs/" target="_blank" rel="noopener" aria-label="Documentation (opens planetai.fab.city)" title="Documentation"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h7l3.5 3.5v11.5h-10.5zM12 2.5v3.5h3.5M7.5 10h5M7.5 12.5h5M7.5 15h3"/></svg></a>
@@ -1265,14 +1344,15 @@ body:not(.classic) .hero .ladder.folded{display:none}
           the map of the air around, then the Index as the city's local production capacity (9 Nov).
           Land and Coast change yearly and moved to Place, beside the ground.
        7. Also read here, under both columns: the packs' observe bands side by side, each band's source once, its note
-          folded under "How this is read".
+          folded under "How this is read". On a community node the Index leaves the right column and opens this
+          section (29 Nov 2026).
        8. Heads are sentence case and name the reader's question; mono is kept for units, times and values. Every part
           keeps its data-learn / data-reads / data-stage / data-kind.
        9. Phone (≤ 480 px): the same order in one column, the bar in three rows of 44 px targets, the week as one
           tappable row per day. -->
 <div id="content" tabindex="-1"></div>
 <main class="face view" data-view="now">
-  <div class="kick"><p class="nk" id="kick"></p><span class="kr"><button class="now" id="back" hidden>Back to now</button><a href="#place" class="mono" id="cellink" title="This node's cell, on Place"></a></span></div>
+  <div class="kick"><p class="nk" id="kick"></p><span class="kr"><button class="now" id="back" hidden>Back to now</button><button class="now" id="snap" type="button" title="A picture of Now to share, as a JPG">Snapshot</button><a href="#place" class="mono" id="cellink" title="This node's cell, on Place"></a></span></div>
   <div class="lcol">
     <div class="hero">
       <section aria-live="polite" data-learn="now-sentence" data-reads="/issues" data-stage="observe" data-pack="core" data-kind="readout"><h1 class="sentence" id="sentence"></h1></section>
@@ -1281,6 +1361,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
         <svg id="svg" tabindex="0" role="img" aria-describedby="sentence"></svg>
         <div class="week" id="week" role="group" aria-label="The last seven days" hidden></div>
         <div class="epanel" id="energy" hidden></div>
+        <div class="epanel" id="waterp" hidden></div>
       </section></div><p class="sinfo" id="ninfo"></p></div>
       <p class="ladder enc" id="ladder" data-learn="now-distances" data-reads="/issues" data-stage="observe" data-pack="core" data-kind="stack"></p>
       <p class="nk figfoot"><span id="fighead"></span> <span id="figline"></span></p>
@@ -1334,6 +1415,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
       <div class="mapc" data-learn="place-map" data-reads="/place/geojson /sensors /issues" data-stage="observe" data-pack="place"><div class="mapw"><div id="mapbar"></div><div id="map"></div><div id="phour" class="phour"></div><svg id="pedges" aria-hidden="true"></svg><p id="mapcredit"></p></div></div>
       <div class="psbar"><button data-s="cake" aria-expanded="false" aria-controls="cake">Layers</button></div>
       <div id="facts" class="inspect" aria-live="polite"></div>
+      <div id="pterr" class="pterr" data-learn="place-territory" data-reads="/wall /sensors /stats" data-stage="observe" data-pack="core" hidden></div>
       <aside id="pmargin" aria-label="Around the house"></aside>
     </div>
     <details id="spd" class="spd"><summary>the list</summary><section id="pspecies" class="pspecies" data-learn="place-species" data-reads="/species /captures" data-stage="observe" data-pack="core"></section></details>
@@ -1370,13 +1452,17 @@ body:not(.classic) .hero .ladder.folded{display:none}
     <nav class="snav" id="dnav" aria-label="Data tabs"></nav>
     <div class="dpane">
       <section id="d-readings" class="dsec"><div class="dsh"><h2>What this house reads</h2><p class="blurb">Every kind of reading the node holds, by family. Press one to draw every source that reads it.</p></div>
+        <p class="fine" id="snote" hidden></p>
         <div id="metrics" role="group" aria-label="Kind of reading" data-learn="data-readings" data-reads="/stats /aggregates" data-stage="observe" data-pack="core"></div>
         <div id="sensors" data-learn="data-sources" data-reads="/sensors /stats /aggregates" data-stage="observe" data-pack="core" data-kind="series"></div></section>
       <section id="issues7" class="dsec" data-learn="data-week" data-reads="/issues/days" data-stage="observe" data-pack="core" data-kind="series"></section>
       <section id="models" class="dsec" data-learn="data-models" data-reads="/sensors /observations" data-stage="observe" data-pack="earth" data-kind="row"></section>
+      <section id="predict" class="dsec" data-learn="data-predict" data-reads="/predict" data-stage="observe" data-pack="predict" data-kind="row"></section>
+      <section id="calibrate" class="dsec" data-learn="data-calibrate" data-reads="/calibrate" data-stage="observe" data-pack="calibrate" data-kind="row"></section>
       <section id="perday" class="dsec" data-learn="data-perday" data-reads="/issues/days" data-stage="measure" data-pack="core" data-kind="row"></section>
       <section id="d-images" class="dsec" data-learn="data-images" data-reads="/captures" data-stage="observe" data-pack="core" data-kind="row"></section>
       <section id="d-things" class="dsec" data-learn="data-things" data-reads="/things" data-stage="observe" data-pack="core" data-kind="row"></section>
+      <section id="d-report" class="dsec" data-reads="/weekly" data-pack="core"></section>
       <section id="ledger" class="dsec" data-learn="data-ledger" data-reads="/actions /alerts" data-stage="act" data-pack="core" data-kind="row"></section>
       <p class="fine dsec" id="dnote">The diary, what is usual and what worked are on <a href="#node/remember">Node › What it remembers</a>; the Index cells on <a href="#node/cells">Node</a>, under the flow.</p>
       <section id="api" class="dsec" data-learn="data-api" data-reads="/static/docs_site.json" data-pack="core"></section>
@@ -1384,6 +1470,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
     </div>
   </div>
 </section>
+<div id="wpages" class="wpages" hidden></div>
 
 <!-- WALL -->
 <section class="view" data-view="wall" hidden><div id="wallv" data-learn="wall-never" data-reads="/health /issues /wall" data-stage="observe" data-pack="core"></div></section>
@@ -1394,7 +1481,9 @@ body:not(.classic) .hero .ladder.folded{display:none}
 <!-- NODE -->
 <section class="page view" data-view="node" hidden>
   <div id="nodehead" data-learn="node-verdict" data-reads="/health" data-pack="core"></div>
-  <h2>What comes in, what goes out</h2>
+  <section id="netview" data-learn="node-network" data-reads="/health /sensors /stats" data-pack="core" hidden></section>
+  <section id="ledger-node" data-learn="node-ledger" data-reads="/health /sensors /stats /aggregates" data-pack="core" hidden></section>
+  <h2 id="flowhead">What comes in, what goes out</h2>
   <div class="scr" data-theme="dark" id="fscr"><div class="ramp" id="framp" aria-label="What comes in, what goes out, counted"></div>
   <div id="flow" data-learn="node-flow" data-reads="/health /sensors /stats /alerts /actions /rho /cells" data-pack="core" data-kind="row"></div><p class="sinfo" id="finfo"></p></div><p class="fine" id="flownote"></p>
   <section class="board pboard" data-board="node" data-reads="/stats /readings /observations /packs" data-stage="observe" data-pack="core" data-kind="series"><h2 class="nh">This machine’s board</h2><p class="bnote"></p><div class="bgrid"></div></section>
@@ -1402,6 +1491,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
   <section id="remember" data-learn="node-remember" data-reads="/learned /learned/search /household" data-stage="measure" data-pack="core" data-kind="row" aria-label="What it remembers"></section>
   <h2>The nodes around it</h2>
   <div id="nodes" data-learn="node-around" data-reads="/nodes /health" data-pack="core"></div><div id="world" data-learn="node-globe" data-reads="/nodes /geo/planet /geo/cell" data-pack="core"></div>
+  <section id="reticulum" data-learn="node-reticulum" data-reads="/health" data-pack="core" aria-label="Reticulum"></section>
   <div class="runwrap">
     <section data-learn="node-running" data-reads="/health /machine /storage" data-pack="core"><h2>Running</h2><div id="running"></div>
       <p class="fine"><a href="#setup">Set up</a> holds this node’s settings, its packs, who may read it and this screen’s token.</p></section>

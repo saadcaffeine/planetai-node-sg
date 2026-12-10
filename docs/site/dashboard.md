@@ -1,5 +1,5 @@
 # The dashboard
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The dashboard is where a household reads its node: what it observed about the place, what it asks of the people
 there, whether that worked, and what the machine itself is doing. The node computes and the page draws, so every
@@ -44,11 +44,15 @@ so the dashboard draws on a network with no route out.
 
 ## The bar and the foot
 
-The bar runs along the top of every door but the Wall: the node's name and place, the five doors in the order Now,
+The bar runs along the top of every door but the Wall: the node's name, what kind of node it is, its place, the five doors in the order Now,
 Place, Node, Data, Wall, then an as-of line (`LIVE · as of 19:00`, or `CAPTURE` on a fixture, with `· locked` on a
 screen without a token), the **Paper** / **Dark** switch, the documentation, **Ask the node** and the gear for Set up.
 When a newer release is out, one small line says so ("v0.84.0 is out") and opens Set up › Updates. On a phone the bar
 also offers **Phone view**.
+
+The kind sits beside the name in a small box: **Private node** for a home or a business, **Community node** for a
+community or district node (`NODE_KIND`), on the phone page too. On a community node the page says this place
+wherever a house's page says this house, on every door.
 
 The register is kept in this browser as `planetai_theme`; with nothing kept the doors follow the system's setting. The
 Wall is always dark.
@@ -57,7 +61,7 @@ The foot closes every door but the Wall: what the node is in one line, its versi
 explained" (this page), `llms.txt` for agents, Ask the node, Set up, **Unlock this screen**, today's open export (CC BY
 4.0) and links to PLANETAI, Fab City and the source.
 
-> **Gap in v0.92.0.** The doors read the node when the page opens, and again only after an answer on Now or an
+> **Gap in v0.93.0.** The doors read the node when the page opens, and again only after an answer on Now or an
 > unlock; nothing re-reads it while the page stays open. A Wall left on keeps the figures of the moment it was opened,
 > and only its narration is new every ten minutes. Reload the page, or use the classic wall, which re-reads on
 > `POLL_SECONDS`.
@@ -102,12 +106,18 @@ Each thing gets a row in the order of Now's rows: air and heat, then wind and ra
 pack that declares one with `ahead:` in its `pack.yaml`. A cell has the day's number, the state word against the issue's
 line, and for air and heat how many hours go over it. Press a row and its 72 hours are drawn under it, with the line.
 Under the rows each source is a pill with the time it was issued or fetched, then the page says "These come from
-models. The node does not forecast, and nothing here sends a message." With Open-Meteo off only BMKG's weather shows,
+models, and nothing here sends a message." With Open-Meteo off only BMKG's weather shows,
 where BMKG covers the node, and a line says where to turn Open-Meteo on. `#now/next` links straight to it.
 
 **Around the house** opens the right column. A row for each issue drawn by the hour, its state word, its value now and its hours over the line
 today; pressing one moves the page to that issue. With the admin token one line counts the things this home
 keeps, how many sit idle and how many need repair, and opens Data › Home.
+
+**Water** is a row there once the keeper has stated where the water comes from (the supply pack, `SUPPLY_SOURCES`
+on Set up). It names the first source with how it holds, its kind beside it, and under that every source in order,
+with how far the first one's works are, in whole km from the middle of the cell, and which basin they are in.
+Pressing it draws the sources in order where the day figure is, and the map beside it shows where their works are. The
+Water supply row and the map layer are on Place.
 
 **Energy**, once the energy pack is on and in `NODE_ISSUES`, is a row there too, with the grid's fossil share and the
 line its figure comes from. Pressing it draws the grid where the day figure is: the share (a range where the grid
@@ -116,16 +126,23 @@ substation, the plants and the links with how far each is, and a Today box with 
 panels would make with it and what the house uses. With Home Assistant connected the box shows the house's own roof,
 grid and fossil share instead. Energy is context and never asks you to act.
 
-**The air around it**, under Around the house: the map of the stations around the house. Each public station has
-its 15-minute mean, a red square beside one over the air's line, the house is one mark with its own sensors' range,
-and a screen with the token gets the distance rings and cells. Pressing a station opens it in Data. Without WebGL the
+**The air around it**, under Around the house: the map beside the figure, which follows the row pressed and is headed
+"The air around it", "The heat around it", "The power around it" or "The water around it". For Air and Heat it draws the
+stations around the house, each with its 15-minute mean (PM2.5 or temperature), a red square beside one over the air's
+line, and the house as one mark with its own sensors' range. For Energy it draws the substation and the plants, on a
+screen with the token only, and for Water the works of each source the keeper stated. A screen with the token also gets
+the distance rings and cells. The map is fitted to what it draws. Pressing a station opens it in Data. Without WebGL the
 map is a rose of bearings and distances.
+
+**Snapshot**, beside the time at the top of Now, saves a 1080 × 1350 JPG of the screen in its own register: the
+sentence, the day (or the grid's mix, or the water sources), the map without the house's dot or its rings, the rows, the
+date and the map's credit.
 
 **Local production capacity in the city**, under the map: the city's Fab City Index. The Index is the screen's big figure, its FCI or its range out of 1, with a column of the Index's 20
 cells beside it, one lit for each cell measured. Under the figure: the label the Index gives the city, how many cells
 are measured, and when the Index's file was read, marked `partial`, or `cached` when the last read failed. The figure
 opens the city on index.fab.city, and a link goes to its figures on Place. With no city chosen the screen says to run
-`planetai place` on the node; with a city that has no Index yet it says how a city gets one.
+`planetai place` on the node; with a city that has no Index yet it says how a city gets one. On a community node this box is the first band in **Also read here**, under both columns, and not in the right column.
 
 **A pack's own band.** A pack can declare a band in its `pack.yaml` (a wild pack has no other way onto the page, it
 ships no code for it), and Now draws it next to the part with the same stage: `decide` and `act` under What to do,
@@ -177,10 +194,13 @@ with a link to finish setting up. Under it, the version, uptime, readings since 
 
 | part | what it holds |
 |---|---|
-| **What comes in, what goes out** | the node as a hexagon, its sources on one side and what leaves on the other, replaying the last six hours in 30 s (24 hours on a press). Drawn vertically under 700 px |
+| **What it takes in and what it serves** | on a community node only, the node as a dark hexagon in the middle: the homes that send to it, its own sensors, the public stations, the mesh and the model points on the left, arrows pointing in; what it serves and sends on the right, from the bot to the open export, arrows pointing out. A square moves along each live line as readings arrive, and none moves under reduced motion |
+| **Comes in · 24 h, It serves · now** | the same as rows under the drawing, each with its count; a row's own line says when, if it is not now. A count the node does not keep yet, such as the bot's subscribers or the public link's visits, says not counted yet |
+| **What comes in, what goes out** | the node as a hexagon, its sources on one side and what leaves on the other, replaying the last six hours in 30 s (24 hours on a press). Drawn vertically under 700 px. A private node only; a node with a parent says which node its hourly means went to and when |
 | **Fab City Index cells** | the Index cells this node computes from its hourly buckets, "N of 20", each with its value and provenance word |
 | **What it remembers** | admin token only, and never leaves the machine: the **Diary** as a table by day, week, month or year, each entry opening as the node wrote it, with a search; **What is usual** (the shape of the day inside and out, the week against the three before); **What worked**, per alert, the change inside when somebody acted and when nobody did, and the node's verdict; **Who lives here?**, five boxes that rank the learnings by who they matter to. `#node/remember/day/<date>` opens one entry |
-| **The nodes around it** | the nodes listed and heard by radio, then a globe at most a third of the screen high |
+| **The nodes around it** | on a community node, first the nodes that send to it, each with its sensors and when it was last heard (a stranger reads each as a home nearby); on a node with a parent, that node and when its means last went; then the nodes listed and heard by radio, and a globe at most a third of the screen high |
+| **Reticulum** | the node's LXMF address with a copy button, whether it dials the Fab City hub, how many nodes it hears, where its alerts go, what it answers and what it announces; [Reticulum](reticulum.md) is the guide |
 | **Running** | the version and schema, how long since the restart and the polls since, then, with the token, the processor, memory, temperature and disk, with how long the disk lasts, and the mesh in the house |
 | **What this node will not do, at any stage** | the five refusals in plain words, each beside a link to where it can be checked |
 
@@ -194,13 +214,42 @@ Every reading the node holds, one tab at a time, routed `#data/<tab>`. The tab b
 | tab | what it shows |
 |---|---|
 | **Readings** | every kind of reading as a tile, with the median of its sources' 15-minute means now. Press one to draw every source that reads it over 24 hours on one scale, each linked to where its source publishes it (the hourly table needs the token). Then every issue at every distance over seven days, and the hours over the line per day |
-| **Models and satellite** | one table: a row per value the models and the satellite give for this point, how often it is fetched, its unit |
-| **Home** | **Images**, newest first: when and who, what took it, the note, what the image model saw and whether somebody here confirmed it. A row opens the image to edit, confirm or delete. Then the species confirmed, and **Things**, what this home keeps, how often each is used, its state and whether it is offered (admin token). With the `eyes` or `things` pack off, its part says so |
+| **Report** | the weekly sensor report, the same as the one in [Grafana](grafana.md#the-weekly-report), for anyone who opens the node. Pick sensors from the list or type part of a name, set the two lines, choose the week, and read it in English or Bahasa Indonesia. At the top, the week in tiles and the places day by day, each day coloured by Indonesia's air index (ISPU) for PM2.5 and PM10; a day heard for under 18 hours is grey and not counted, and a bad day still inside the index's green band has a thin red edge. Then, per place, the daily mean over the index bands, the bad days of each week, the hours (one spike is printed instead of flattening the scale) and the daily median beside all sensors', and the two tables. **Download the PDF** prints the week on A4 pages, the overview and a page per place; **Share images** makes a 1080×1350 JPEG per place and one comparing them, for PM2.5 and PM10. Both are made from what a visitor sees, so a room never reaches them, and both need a week that is over. The choices stay in the address (`#data/report?…`), so a report can be sent as a link. Another screen on the network reads it once `SHARE_LEVEL` is `open`; without the token only the outdoor sensors are offered |
+| **Models and satellite** | first, one table: a row per value the models and the satellite give for this point, how often it is fetched, its unit; with the `predict` pack on, a second part under it |
+| **Corrections** | with the `calibrate` pack on, one row for each pair a keeper named, below |
+| **Home** (**Services** on a community node, which keeps no home) | **Images**, newest first: when and who, what took it, the note, what the image model saw and whether somebody here confirmed it. A row opens the image to edit, confirm or delete. Then the species confirmed, and **Things**, what this home keeps, how often each is used, its state and whether it is offered (admin token). With the `eyes` or `things` pack off, its part says so |
 | **Ledger** | every decision, newest first, a run of the same answer as one row ("decided ×10"), who answered in words, and a filter by stage. Without a token, only the time and the stage |
 | **API** | every route on this node, one line each, with a search |
-| **Workbench** | the sensors workbench, routed `#data/workbench/flash`, `/test` or `/network`: flash the Bayu and every Meshtastic board, test a board over USB, and the network this node hears, all with no internet. USB needs Chrome or Edge on a laptop, on the node machine or with one Chrome flag set for this address; the steps are on [Flash and test a board](sensors.md#flash-and-test-a-board) |
+| **Workbench** | on a community node only (a private node's `/workbench` goes to `planetai.fab.city/sensors/`), the sensors workbench, routed `#data/workbench/flash`, `/test` or `/network`: flash the Bayu and every Meshtastic board, test a board over USB, and the network this node hears, all with no internet. USB needs Chrome or Edge on a laptop, on the node machine or with one Chrome flag set for this address; the steps are on [Flash and test a board](sensors.md#flash-and-test-a-board) |
+
+With the `predict` pack on, Models and satellite has a second part: the range a general model expects today and tomorrow for each of the node's own series, and its mean error beside that of yesterday repeated. A day is drawn only with at least 7 scored days and the model's error strictly below yesterday's, otherwise the row says why. It needs a node token, and [Predict](predict.md) has the rest.
 
 `#data/<sensor-id>` opens a station in Readings. The diary and the Index cells are on Node.
+
+**Corrections**, a tab of its own, has one row for each pair a keeper named in Set up, under Calibrate: the
+sensor, its measured and corrected numbers, what it is corrected against, how far off each has been, the line it
+fitted, and when it was last checked or why it is not shown. The measured number stays the one the node stores,
+alerts on and shares; the corrected one is worked out on the page, never written, never drawn in a chart and never
+sent. While a correction is shown, the sensor's row in Readings carries a small mark after its value, "corrected 13.6
+against Sensor 5", that links to the tab; while it is not, the mark says "checked against Sensor 5, not shown". A
+number from an hour more than 3 hours old says which hour, and its mark says not shown. A row also says which of the two is stuck on one value, if one is. How a pair is named and checked is on [Corrections](calibrate.md).
+
+## What each role shows
+
+The role is set at install (`NODE_KIND`) and read at start. `planetai role` changes it, and Set up shows it without a
+way to change it. A private node is a `home` or a `business`, a community node a `community` or a `district`.
+
+A community node never shows an indoor sensor to a reader without a token: not in any JSON read, not in `/history`,
+`/series`, `/shape` or `/issues` (room events are dropped from it, and so are its days), not in the text of
+`/report/latest`, not in a stored `/exports` file or an `/export` row, and not in an alert. `/ask` is refused to a
+stranger, except the Wall's own paragraph, which is told only what a stranger may read. Until it has read its indoor sensors once it answers 503, so nothing slips out before it knows which they are.
+
+A community node has no act. No page draws an answer button or an act hint, no household action line is written,
+`POST /actions` refuses an answer with 409, the bot's `/act` says so, and [ρ](rho.md) counts only its children's
+households. A private node keeps all of it.
+
+The Workbench tab and the firmware fetch are a community node's. Data › Home reads Services there. A community Node
+door draws what comes in and what it serves, and its Place door shows its territory.
 
 ## Wall
 
@@ -212,8 +261,8 @@ button to answer it.
 
 ## Set up
 
-The gear opens Set up, a page of its own with a sticky list of its twelve sections under five headings: This place
-(Basics, Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model), Who can see it (Sharing, Keys, This
+The gear opens Set up, a page of its own with a sticky list of its twelve sections under five headings, thirteen on a community node: This place
+(Basics, Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model, and on a community node Subscribers), Who can see it (Sharing, Keys, This
 screen) and The machine (System, Machine, Updates). Point at a section, or tab to it, and it says what it is for and
 which settings it holds.
 
@@ -222,10 +271,11 @@ which settings it holds.
 | section | what is in it |
 |---|---|
 | **Basics** | what this place watches, in order; what kind of node it is; its language; how the page opens. Name, city, position and time zone are read once at start: edit `.env`, then `planetai restart` |
-| **Sources** | your sensors and accounts, the public stations and portals around you. A source that comes as a pack is set in its card under Packs |
+| **Sources** | your sensors and accounts, the public stations and portals around you. A source that comes as a pack is set in its card under Packs. With the admin token, Sources also has a room box for each of the node's own sensors: type "Kids" and that name replaces the platform's in every alert, report and message; leave it empty to get the platform's name back |
 | **Alerts** | reports at the hours you choose, what interrupts between them, quiet hours, which engine sends the heat and air messages (`ALERT_ENGINE`), how many it may send a day (`ALERT_MAX_PER_DAY`), what this home has (`HOME_HAS`), mesh alerts, and whether an act needs a decision first |
 | **Model** | which model answers, on the ask pane and on Telegram alike |
 | **Packs** | every pack on the disk, one line each, a switched-off pack included: its switch, its name and how many settings it has. **+** opens what it does and its settings, and **Open all packs** opens every one, remembered by this browser; a key the pack lists under `secrets:` is masked once saved. Under them are the packs on the wild list this node does not have yet, each with **Install**, which shows who wrote the pack, where it comes from and what it brings before anything is fetched. Only the admin token can install |
+| **Subscribers** | a community node only: how many people get each of its Telegram feeds, from `GET /subscribers/counts` (admin token) |
 | **Keys** | every secret, masked once saved and never shown again |
 | **Sharing** | who may read this node, and everything it sends or announces beyond this machine |
 | **System** | tuning numbers, how the classic ground is drawn (`UI_GROUND`), the layout Arrange writes, whether [Grafana](grafana.md) is running and how to open it, and what is read once at start |
@@ -307,8 +357,8 @@ gateway.
 A phone gets its own page (`mobile.html` and `mobile.js`, which reuse the doors' loader). The choice is made once,
 before anything loads: a coarse pointer and a screen side under 600 px moves `/` to `/?layout=mobile`. A narrow desk
 window and a tablet stay on the doors, and nothing is decided again on a resize. "Phone view" and "Full dashboard"
-switch between them, and the browser remembers. A link to a door the phone page has no section for (`#setup`, `#data`,
-`#wall`) keeps the doors.
+switch between them, and the browser remembers. A link to a door the phone page has no section for (`#place`, `#setup`, `#data`,
+`#wall`) keeps the doors. The phone page keeps the path it was opened at, so a public link's `/ui` stays `/ui`.
 
 ![The phone page: Now on a 390 px screen](img/phone.jpg "The phone page reads the same node in one column.")
 
@@ -318,7 +368,7 @@ One scrollable page:
   buttons (the first answer asks for a name, kept as `planetai_actor`), the other issues as rows, a pack's own bands
   (below), and on an unlocked phone **Add an image**, which opens the phone's library. Where an image was taken is the picture's own GPS, else the
   phone's location if you allow it (browsers give it to https pages only), else the node's cell.
-- **Walk out from the house**: the map stays pinned while the story scrolls under it, one step per scale (house,
+- **Walk out from here**: the map stays pinned while the story scrolls under it, one step per scale (house,
   street, ring, region, planet), drawing that scale's cell heavy with the smaller ones faint inside it. Each step says
   what that scale can: the house against its line, the street against the house, the outdoor stations, every scale on
   one axis, and the listed nodes on a globe. The switch on top lists every issue the node carries; a scale an issue has
@@ -376,7 +426,7 @@ fixture. When a poll gets no answer the figures stay, the pill says `stale`, and
 node has not answered for N min". The asking screen is held at least `--motion-asking-hold` (3 s) on a load or a press
 of **↻**, never on a routine poll.
 
-> **Gap in v0.92.0.** On the classic dashboard at `SHARE_LEVEL=off`, a browser that has never stored a token draws
+> **Gap in v0.93.0.** On the classic dashboard at `SHARE_LEVEL=off`, a browser that has never stored a token draws
 > the refused page on every view, Set up included, so there is nowhere to enter one. Unlock the screen on the doors
 > (`/`), which keeps the token in the same place, then open `/?layout=classic`.
 

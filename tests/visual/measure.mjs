@@ -372,6 +372,12 @@ async function serveNodeAPI(route, u) {
   /* GET /issues/days, from the capture (docs/SPEC_dashboard_figures.md §3.4). A capture taken before v0.78 has no
      issues_days, and the answer is the 404 a node without the route gives: the strips then draw their own empty
      state, which is the truth about that capture. */
+  /* GET /weekly (Data › Report): tests/visual/weekly-fixture.json, a scratch node's answer; 'bare' when no sensor is asked for */
+  if (u.pathname === '/weekly') {
+    const W = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'visual', 'weekly-fixture.json'), 'utf8'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(u.searchParams.get('sensors') ? W.picked : W.bare) });
+    return true;
+  }
   if (u.pathname === '/issues/days') {
     const data = computeNodeData(FIXTURE);
     if (data.error) { await failNodeAPI(route, u.pathname, data); return true; }
@@ -440,6 +446,11 @@ async function serveNodeAPI(route, u) {
   /* the Wall's one read: the hand-built node #1 body its tests use (tests/fixtures/wall-node1.json) */
   if (u.pathname === '/wall') {
     await route.fulfill({ status: 200, contentType: 'application/json', body: fs.readFileSync(path.join(HERE, '..', 'fixtures', 'wall-node1.json'), 'utf8') });
+    return true;
+  }
+  /* the predict pack's one read: the hand-built node #1 body its test uses (tests/fixtures/predict-node1.json) */
+  if (u.pathname === '/predict') {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: fs.readFileSync(path.join(HERE, '..', 'fixtures', 'predict-node1.json'), 'utf8') });
     return true;
   }
   if (u.pathname === '/forecast') {
@@ -3472,7 +3483,9 @@ async function doors() {
     ok(await r.page.waitForSelector('#asking:not(.on)', { state: 'attached', timeout: 6000 }).then(() => true, () => false), `${tag}: the loading screen never closed`);
     /* the tabs drawn in this page, Workbench among them: the node's /workbench in a frame (Tomas, 27 Oct 2026) */
     const tabs = await r.page.evaluate(() => [...document.querySelectorAll('#dnav a[href^="#data/"]')].map(a => a.getAttribute('href')));
-    ok(tabs.includes('#data/workbench'), `${tag}: Data has no Workbench tab`);
+    /* the Workbench lives on community and district nodes only */
+    const wbKind = String(fixtureHealth(FIXTURE).kind ?? '').toLowerCase();
+    ok(tabs.includes('#data/workbench') === ['community', 'district'].includes(wbKind), `${tag}: Data's Workbench tab is ${tabs.includes('#data/workbench') ? 'drawn' : 'missing'} on a ${wbKind || 'home'} node`);
     ok(tabs.length >= 4, `${tag}: Data lists ${tabs.length} tabs`);
     const seen = new Set();
     for (const t of tabs) {
@@ -3857,7 +3870,7 @@ async function placescreen() {
   const MAPS = { maps: [{ id: 1, name: 'Garden plan for the whole street', owner: null, agent: null, shared: false, held: false, share_error: null, from_node: null, marks: 1, updated_at: '2026-11-05T10:00:00Z' }],
     palette: { 1: '#FFFFFF', 2: '#FFE600', 3: '#9BFF2E', 4: '#00E5FF', 5: '#FF3DCB', 6: '#FF3B30' } };
   const MARKS = { marks: [{ id: 7, map_id: 1, kind: 'area', colour: 3, label: 'rain garden', note: null, capture_id: null, length_m: null, area_m2: 1500, alert_id: null, event_id: null,
-    geometry: { type: 'Polygon', coordinates: [[[115.1668, -8.8198], [115.168, -8.8198], [115.168, -8.8188], [115.1668, -8.8188], [115.1668, -8.8198]]] } }] };
+    geometry: { type: 'Polygon', coordinates: [[[115.1648, -8.8151], [115.166, -8.8151], [115.166, -8.8141], [115.1648, -8.8141], [115.1648, -8.8151]]] } }] };
   const W = process.env.PAI_W ? process.env.PAI_W.split(',').map(Number) : [761, 900, 1024, 1080, 1280, 1440, 390];
   /* a pointer at every desk width, open and folded; a finger on the phone; and a tablet (a finger at desk widths, the
      44 px keys in the desk layout) at 768 and 1024 with the left open */
@@ -3896,7 +3909,7 @@ async function placescreen() {
       if (st === 'open') { await r.page.click('#dread .dchip'); await r.page.waitForTimeout(200); }
       if (st === 'form') { await r.page.click('#dread .dchip');
         /* the area pressed on the map (the table that put it in hand went on 9 Nov): the map jumps onto it, then a press inside it */
-        const at = await r.page.evaluate(() => { const m = window.__PM.map; m.jumpTo({ center: [115.1676, -8.8194], zoom: 17 }); const b = m.getContainer().getBoundingClientRect(), q = m.project([115.1676, -8.8194]); return { x: b.left + q.x, y: b.top + q.y }; });
+        const at = await r.page.evaluate(() => { const m = window.__PM.map; m.jumpTo({ center: [115.1656, -8.8147], zoom: 17 }); const b = m.getContainer().getBoundingClientRect(), q = m.project([115.1656, -8.8147]); return { x: b.left + q.x, y: b.top + q.y }; });
         await r.page.waitForTimeout(600); await r.page.mouse.click(at.x, at.y); await r.page.waitForTimeout(900);
         /* a short panel (the phone's) scrolls: bring the form into it, as a thumb would */
         await r.page.evaluate(() => { const f = document.getElementById('dform'), p = f && f.closest('.dpanel'); if (p && f.offsetTop + f.offsetHeight > p.clientHeight) p.scrollTop = f.offsetTop; }); await r.page.waitForTimeout(100); }
@@ -3945,11 +3958,61 @@ async function placescreen() {
   process.exit(1);
 }
 
-/* The Place report in print (docs/SPEC_place_report §3, §5, §8): #place/report with software WebGL and the token, so
+/* The Place report in print (SPEC_place_report §3, §5, §8): #place/report with software WebGL and the token, so
  * the picture is taken from a live map, then print media at A4 landscape. The sheet's frame sits inside the page, the
  * legend is not clipped, each report page holds its rows inside its A4 portrait box, and the PDF the browser makes is one
  * landscape page and then one portrait page for each report page, nothing spilled onto a blank one. Without the token
  * the same, with the node's sentence where the map would be. PAI_REPORT_PDF=1 keeps the PDFs. */
+/* THE WEEKLY REPORT (Data › Report, 23 Nov 2026; planetai-design-predict node-docs/superpowers/specs/2026-11-23-weekly-report-graphical-design.md).
+   GET /weekly answers from tests/visual/weekly-fixture.json (serveNodeAPI): three places, one with every ISPU band, a
+   15.3 day (a bad day inside the good band), a short Friday and an hour of 413 over a scale of about 300. At 390 and
+   1440, locked and with the token: the tab draws without a sideways scroll, three rows of seven blocks, the edge and
+   the grey day, the hour printed above its scale; Share images draws four 1080×1350 canvases; the PDF is 1 + 3 A4
+   portrait pages with nothing spilled onto another. */
+async function weekly() {
+  const bad = [], ok = (c, what) => { if (!c) bad.push(what); }, said = [];
+  const ADMIN = process.env.PAI_ADMIN_TOKEN || (process.env.PAI_ADMIN_TOKEN = 'rig-admin');
+  for (const [w, h] of [[1440, 900], [390, 844]]) for (const tok of [false, true]) {
+    const tag = `${w} ${tok ? 'with the token' : 'locked'}`;
+    const r = await openRig({ w, h, touch: w < 500, admin: tok ? ADMIN : null, mem: 'doors' });
+    await r.page.goto(`${POP}/?fixture=${FIXTURE}#data/report?m=pm25&s=out-c,out-a,out-b&lang=en`, { waitUntil: 'domcontentloaded' });
+    const drawn = await r.page.waitForSelector('#d-report .rgrid', { timeout: 30000 }).then(() => true, () => false);
+    if (!drawn) { bad.push(`${tag}: the Report tab drew no grid: ` + JSON.stringify(await r.page.evaluate(() => (document.getElementById('d-report') || {}).textContent?.slice(0, 200)))); await r.browser.close(); continue; }
+    const g = await r.page.evaluate(() => {
+      const rows = [...document.querySelectorAll('#d-report .rgrid tr')].slice(1);
+      return { scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth, rows: rows.length, blocks: rows.map(x => x.querySelectorAll('.blk').length),
+        edge: document.querySelectorAll('#d-report .rgrid .blk.edge').length, nc: document.querySelectorAll('#d-report .rgrid .blk.nc').length,
+        bands: [0, 1, 2, 3, 4].map(i => document.querySelectorAll(`#d-report .rgrid .blk.aqi-${i}`).length),
+        above: [...document.querySelectorAll('#d-report figure p.fine')].map(p => p.textContent).join(' '), tiles: document.querySelectorAll('#d-report .rtile').length };
+    });
+    ok(g.scroll <= 1, `${tag}: the page scrolls sideways by ${g.scroll} px`);
+    ok(g.rows === 3 && g.blocks.every(n => n === 7), `${tag}: the grid is ${g.rows} rows of ${g.blocks} blocks, not 3 of 7`);
+    ok(g.edge >= 1 && g.nc >= 1 && g.bands.every(n => n >= 1), `${tag}: the grid lacks the edge (${g.edge}), the grey day (${g.nc}) or a band (${g.bands})`);
+    ok(/above the scale: 413/.test(g.above) && g.tiles === 3, `${tag}: the 413 hour is not printed above its scale, or ${g.tiles} tiles: ${g.above}`);
+    await r.page.click('#d-report [data-share]');
+    const shots = await r.page.waitForFunction(() => document.querySelectorAll('#d-report .rshots canvas').length === 4, null, { timeout: 20000 })
+      .then(() => r.page.evaluate(() => [...document.querySelectorAll('#d-report .rshots canvas')].map(c => [c.width, c.height])), () => null);
+    ok(shots && shots.every(([cw, ch]) => cw === 1080 && ch === 1350), `${tag}: Share images drew ${JSON.stringify(shots)}, not four 1080×1350 canvases: `
+      + JSON.stringify(await r.page.evaluate(() => (document.querySelector('#d-report .rshare') || {}).innerHTML?.slice(0, 160))));
+    if (w === 1440) {
+      const n = await r.page.evaluate(async () => { const { j } = await repPublic(REPLAST, REPLAST.picked); const n = buildWeeklyPages(j); document.body.classList.add('pweekly'); return n; });
+      await r.page.emulateMedia({ media: 'print' });
+      const pdf = await r.page.pdf({ preferCSSPageSize: true, printBackground: false });
+      if (process.env.PAI_WEEKLY_PDF === '1') fs.writeFileSync(path.join(OUT, `weekly_${tok ? 'token' : 'locked'}.pdf`), pdf);
+      const t = pdf.toString('latin1'), pages = (t.match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
+      const boxes = [...t.matchAll(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/g)].map(m => [+m[1], +m[2]]);
+      ok(n === 4 && pages === 4 && boxes.every(([bw, bh]) => Math.abs(bw - 595) < 2 && Math.abs(bh - 842) < 2),
+        `${tag}: the PDF built ${n} pages and printed ${pages}, sizes ${JSON.stringify(boxes)}: not 4 A4 portrait pages`);
+      said.push(`${tag} PDF ${pages} pages`);
+    }
+    said.push(`${tag}: 3×7 blocks, 4 images`);
+    await r.browser.close();
+  }
+  if (!bad.length) { console.log(`  weekly: #data/report draws the week in the air index colours, the images and the PDF (${said.join(', ')})`); return; }
+  for (const b of bad) console.log('FAIL weekly:', b);
+  process.exit(1);
+}
+
 async function report() {
   const bad = [], ok = (c, what) => { if (!c) bad.push(what); }, said = [];
   const ADMIN = process.env.PAI_ADMIN_TOKEN || (process.env.PAI_ADMIN_TOKEN = 'rig-admin');
@@ -4101,5 +4164,6 @@ else if (cmd === 'doors') await doors();
 else if (cmd === 'wallwalk') await wallwalk();
 else if (cmd === 'placescreen') await placescreen();
 else if (cmd === 'report') await report();
-else { console.error('usage: measure.mjs render|shots|plates|plate-list|steps|stall|press|asking|extend|anchors|sheets|header|targets|audit|overflow|analyse|list|mobile|doors|wallwalk|placescreen|report');
+else if (cmd === 'weekly') await weekly();
+else { console.error('usage: measure.mjs render|shots|plates|plate-list|steps|stall|press|asking|extend|anchors|sheets|header|targets|audit|overflow|analyse|list|mobile|doors|wallwalk|placescreen|report|weekly');
   process.exit(2); }

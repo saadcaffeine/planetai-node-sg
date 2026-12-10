@@ -1,5 +1,5 @@
 # Install
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 This page puts the node itself on a machine: two containers, a database on this disk, and the loops that read
 your place every five minutes. Once it is done the node has pulled the air model and the climate normals for
@@ -76,7 +76,7 @@ PLANETAI_HOME=~/somewhere bash -c "$(curl -fsSL https://planetai.fab.city/node0/
 |---|---|---|
 | 1 | A short name for this node (lowercase, dashes). The default is the hostname. | `NODE_NAME` |
 | 2 | Where is it? Type a neighbourhood, town or city. It asks OpenStreetMap's Nominatim and Open-Meteo, lists the hits with their time zone, and asks `Is that the right place?` even when there is one. The list ends with a choice to type the place differently; if nothing matches, paste `lat,lon`. | `NODE_LAT`, `NODE_LON`, `NODE_TZ`, `NODE_CITY` |
-| 3 | What is this node for? A home, a business, a community or lab node, or a district or region node. | `NODE_KIND`; a district also sets `NODE_SCALE=city` |
+| 3 | What is this node for? A home, a business, a community or lab node, or a district or region node. | `NODE_KIND`; a district also sets `NODE_SCALE=city`. A community or district node starts with the community role's settings (`presets/roles/community.env`), a home or a business with the private role's; `planetai role` changes it later |
 | 4 | Do you have a sensor? None yet, or a Smart Citizen kit, which asks for the kit number from its smartcitizen.me URL. | `SC_DEVICES` |
 
 After the place, one line says what the node will use as its outdoor reference. Inside Bali it is the island's
@@ -175,7 +175,7 @@ of the node. `y` fetches it; Enter leaves it for later. The Place door and the W
 
 The last screen is a box reading **● Your node is running.**, the dashboard's address on this machine and from
 your phone on the same WiFi, and the settings token (`planetai ui` shows it again), then
-`What now?  [o] open the dashboard   [t] connect Telegram   [Enter] stay in the terminal`. Run `./install.sh` on
+`What now?  [o] open the dashboard   [t] connect Telegram   [Enter] stay in the terminal`. Before that screen, in a terminal, setup asks `Let other PLANETAI nodes see this node?`: yes runs `planetai reticulum` and turns presence on, no is the default and asks nothing more. Run `./install.sh` on
 its own, or `planetai update`, and it ends with the same doctor and map offer; with `--yes` or no terminal it only
 prints.
 

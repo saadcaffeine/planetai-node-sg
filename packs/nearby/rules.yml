@@ -26,6 +26,9 @@
 #              draw a line in different places.
 #   2 stations the floor for saying anything at all. One neighbour is an anecdote.
 # Cooldowns are in days. Nothing here needs saying twice in an afternoon.
+#
+# Every km here is from the middle of the node's res-8 cell (planetai.clat, planetai.clon), and the one a message
+# says is whole km.
 
 # ---------------------------------------------------------------- the cause is at this address
 - id: only_here
@@ -34,9 +37,9 @@
   sql: |
     WITH ring AS (
       SELECT st.mean_1h AS pm,
-             sqrt(power((st.lat - current_setting('planetai.lat')::float) * 111320, 2)
-                + power((st.lon - current_setting('planetai.lon')::float) * 111320
-                        * cos(radians(current_setting('planetai.lat')::float)), 2)) / 1000 AS km
+             sqrt(power((st.lat - current_setting('planetai.clat')::float) * 111320, 2)
+                + power((st.lon - current_setting('planetai.clon')::float) * 111320
+                        * cos(radians(current_setting('planetai.clat')::float)), 2)) / 1000 AS km
       FROM stats st JOIN sensors sn USING (sensor_id)
       WHERE sn.source = 'baliairdispatch' AND NOT st.local AND NOT st.indoor AND st.kind = 'sensor' AND st.metric = 'pm25'
         AND st.mean_1h IS NOT NULL AND st.silent_minutes < 120 AND st.lat IS NOT NULL),
@@ -50,7 +53,7 @@
       SELECT sensor_id, name, mean_1h FROM stats
       WHERE local AND NOT indoor AND kind = 'sensor' AND metric = 'pm25'
         AND mean_1h IS NOT NULL AND silent_minutes < 120)
-    SELECT m.sensor_id, m.name, a.n AS stations, round(a.nearest_km::numeric, 1) AS nearest
+    SELECT m.sensor_id, m.name, a.n AS stations, round(a.nearest_km::numeric) AS nearest
     FROM mine m, agreed a
     WHERE a.n >= 2
       AND m.mean_1h - a.p75 >= 10 AND m.mean_1h > 1.6 * a.med
@@ -58,6 +61,10 @@
     en: "\U0001F50D The air at {name} is worse than the air around it.\n\n{stations} stations near here agree with each other and read much cleaner. The nearest is {nearest} km away. Something at this address is making this, or the sensor's box needs a look.\n\n\U0001F449 Step outside and use your nose. If something is burning, report it at bali-aq.fab.city/report. If nothing is, check the enclosure is clear, dry and out of the sun."
     id: "\U0001F50D Udara di {name} lebih buruk daripada udara di sekitarnya.\n\n{stations} stasiun di dekat sini sepakat satu sama lain dan membaca jauh lebih bersih. Yang terdekat berjarak {nearest} km. Ada sesuatu di alamat ini yang menyebabkannya, atau kotak sensornya perlu diperiksa.\n\n\U0001F449 Keluarlah dan pakai hidung Anda. Kalau ada yang dibakar, laporkan di bali-aq.fab.city/report. Kalau tidak ada, periksa kotaknya bersih, kering dan tidak kena matahari."
     es: "\U0001F50D El aire en {name} está peor que el aire de alrededor.\n\n{stations} estaciones cercanas coinciden entre sí y miden mucho más limpio. La más cercana está a {nearest} km. Algo en esta dirección lo está causando, o hay que revisar la caja del sensor.\n\n\U0001F449 Sal y usa la nariz. Si algo se está quemando, repórtalo en bali-aq.fab.city/report. Si no, revisa que la caja esté limpia, seca y fuera del sol."
+  community:                # said by a community node, to a place, never to a household
+    en: "🔍 The air at {name} is worse than the air around it.\n\n{stations} stations near here agree with each other and read much cleaner. The nearest is {nearest} km away. Something right by the station is making this, or its box needs a look.\n\n👉 Worth a walk past it. If something is burning, report it at bali-aq.fab.city/report. If nothing is, check the enclosure is clear, dry and out of the sun."
+    id: "🔍 Udara di {name} lebih buruk daripada udara di sekitarnya.\n\n{stations} stasiun di dekat sini sepakat satu sama lain dan membaca jauh lebih bersih. Yang terdekat berjarak {nearest} km. Ada sesuatu tepat di dekat stasiun yang menyebabkannya, atau kotaknya perlu diperiksa.\n\n👉 Coba lewat ke sana. Kalau ada yang dibakar, laporkan di bali-aq.fab.city/report. Kalau tidak ada, periksa kotaknya bersih, kering dan tidak kena matahari."
+    es: "🔍 El aire en {name} está peor que el aire de alrededor.\n\n{stations} estaciones cercanas coinciden entre sí y miden mucho más limpio. La más cercana está a {nearest} km. Algo junto a la estación lo está causando, o hay que revisar su caja.\n\n👉 Vale la pena pasar a mirar. Si algo se está quemando, repórtalo en bali-aq.fab.city/report. Si no, revisa que la caja esté limpia, seca y fuera del sol."
 
 # ---------------------------------------------------------------- it is not you, it is the whole area
 - id: everywhere
@@ -66,14 +73,14 @@
   sql: |
     WITH ring AS (
       SELECT st.name, st.mean_1h AS pm,
-             sqrt(power((st.lat - current_setting('planetai.lat')::float) * 111320, 2)
-                + power((st.lon - current_setting('planetai.lon')::float) * 111320
-                        * cos(radians(current_setting('planetai.lat')::float)), 2)) / 1000 AS km
+             sqrt(power((st.lat - current_setting('planetai.clat')::float) * 111320, 2)
+                + power((st.lon - current_setting('planetai.clon')::float) * 111320
+                        * cos(radians(current_setting('planetai.clat')::float)), 2)) / 1000 AS km
       FROM stats st JOIN sensors sn USING (sensor_id)
       WHERE sn.source = 'baliairdispatch' AND NOT st.local AND NOT st.indoor AND st.kind = 'sensor' AND st.metric = 'pm25'
         AND st.mean_1h IS NOT NULL AND st.silent_minutes < 120 AND st.lat IS NOT NULL)
     SELECT count(*) AS stations,
-           round(min(km)::numeric, 1) AS nearest,
+           round(min(km)::numeric) AS nearest,
            (array_agg(name ORDER BY km))[1] AS closest
     FROM ring
     HAVING count(*) >= 2
@@ -82,6 +89,10 @@
     en: "\U0001F30F The bad air is across the whole area, not just here.\n\n{stations} stations around this node are reading it too. The nearest is {closest}, {nearest} km away. There is no fire nearby to find, and moving around will not get you out of it.\n\n\U0001F449 Close the house and wait. Opening windows will not help while the whole area is like this."
     id: "\U0001F30F Udara buruk ini menyeluruh di seluruh kawasan, bukan hanya di sini.\n\n{stations} stasiun di sekitar node ini juga membacanya. Yang terdekat adalah {closest}, berjarak {nearest} km. Tidak ada api di dekat sini yang perlu dicari, dan berpindah tempat tidak akan menghindarkannya.\n\n\U0001F449 Tutup rumah dan tunggu. Membuka jendela tidak akan membantu selama seluruh kawasan seperti ini."
     es: "\U0001F30F El aire malo cubre toda la zona, no solo aquí.\n\n{stations} estaciones alrededor de este nodo también lo están midiendo. La más cercana es {closest}, a {nearest} km. No hay ningún fuego cerca que buscar, y moverse no lo va a sacar de esto.\n\n\U0001F449 Cierre la casa y espere. Abrir las ventanas no ayudará mientras toda la zona esté así."
+  community:                # said by a community node, to a place, never to a household
+    en: "🌏 The bad air is across the whole area, not just here.\n\n{stations} stations around this node read it too. The nearest is {closest}, {nearest} km away. There is no fire nearby to find, and moving around will not get anyone out of it.\n\n👉 Closed windows and patience, until the whole area clears."
+    id: "🌏 Udara buruk ini menyeluruh di seluruh kawasan, bukan hanya di sini.\n\n{stations} stasiun di sekitar node ini juga membacanya. Yang terdekat adalah {closest}, berjarak {nearest} km. Tidak ada api di dekat sini yang perlu dicari, dan berpindah tempat tidak akan menghindarkannya.\n\n👉 Jendela tertutup dan sabar, sampai seluruh kawasan bersih."
+    es: "🌏 El aire malo cubre toda la zona, no solo aquí.\n\n{stations} estaciones alrededor de este nodo también lo miden. La más cercana es {closest}, a {nearest} km. No hay ningún fuego cerca que buscar, y moverse no saca a nadie de esto.\n\n👉 Ventanas cerradas y paciencia, hasta que se limpie toda la zona."
 
 # ---------------------------------------------------------------- this reading speaks for this address only
 # No message, never sent. It is the honesty line in the weekly report: when the ring is this thin, the node's own
@@ -90,12 +101,12 @@
   contributes: report
   sql: |
     WITH ring AS (
-      SELECT sqrt(power((st.lat - current_setting('planetai.lat')::float) * 111320, 2)
-                + power((st.lon - current_setting('planetai.lon')::float) * 111320
-                        * cos(radians(current_setting('planetai.lat')::float)), 2)) / 1000 AS km
+      SELECT sqrt(power((st.lat - current_setting('planetai.clat')::float) * 111320, 2)
+                + power((st.lon - current_setting('planetai.clon')::float) * 111320
+                        * cos(radians(current_setting('planetai.clat')::float)), 2)) / 1000 AS km
       FROM stats st JOIN sensors sn USING (sensor_id)
       WHERE sn.source = 'baliairdispatch' AND NOT st.local AND NOT st.indoor AND st.kind = 'sensor' AND st.metric = 'pm25'
         AND st.mean_1h IS NOT NULL AND st.silent_minutes < 120 AND st.lat IS NOT NULL)
-    SELECT count(*) AS stations, round(min(km)::numeric, 1) AS nearest_km
+    SELECT count(*) AS stations, round(min(km)::numeric) AS nearest_km
     FROM ring
     HAVING count(*) < 2 OR min(km) > 10

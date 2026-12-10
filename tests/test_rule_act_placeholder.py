@@ -18,11 +18,12 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 src = ROOT / "app" / "main.py"
 tree = ast.parse(src.read_text())
-fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("run_rules", "act_hint", "_event_keyboard")]
+fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("run_rules", "rule_text", "act_hint", "_event_keyboard")]
 code = compile(ast.Module(body=fns, type_ignores=[]), "run_rules", "exec")
 
 sys.path.insert(0, str(src.parent))
 import actions  # noqa: E402
+import placewords  # noqa: E402
 import buttons  # noqa: E402
 
 ACT = {"id": "surf/tomorrow", "sql": "ACT_SQL", "message": "go {x} {act}", "level": "act"}
@@ -58,8 +59,8 @@ def run(rules, profiles):
     settings.num = lambda k, d=0: d
     log.warning = log.info = lambda *a: None
     os.environ["COMPOSE_PROFILES"] = profiles
-    g = dict(packs=packs, index=index, events_pg=events_pg, settings=settings, log=log, db=db, _act=actions, os=os, buttons=buttons, json=json,
-             notify=lambda lvl, text, keyboard=None, home="": notified.append(text),
+    g = dict(packs=packs, index=index, events_pg=events_pg, settings=settings, log=log, db=db, _act=actions, os=os, placewords=placewords, buttons=buttons, json=json,
+             notify=lambda lvl, text, keyboard=None, home="", answer="": notified.append(text),
              _alert_home=lambda issue: "", run_report=lambda cur: None, _quiet=lambda lvl: False,
              LOCALE=lambda: "en", _local_now=lambda: "now")
     exec(code, g)

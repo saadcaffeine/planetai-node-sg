@@ -24,6 +24,8 @@ from actions import rooms_said
 import packs
 import settings
 
+from placewords import Localized, is_house  # a community or district node's words (app/placewords.py)
+
 log = logging.getLogger("planetai.report")
 
 # What the slow sources mean, in words a model or a person can read. Lived in agent.py until the report needed it
@@ -179,6 +181,8 @@ SELECT s.sensor_id, s.name,
        (SELECT round(extract(epoch FROM now() - max(r.ts)) / 60) FROM readings r WHERE r.sensor_id = s.sensor_id) AS silent_minutes
   FROM sensors s
  WHERE s.local AND s.kind = 'sensor'
+   -- a radio that never sent a reading has not stopped (node #1, Tracker 1, Nov 2026)
+   AND EXISTS (SELECT 1 FROM readings r WHERE r.sensor_id = s.sensor_id)
    AND NOT EXISTS (SELECT 1 FROM stats t WHERE t.sensor_id = s.sensor_id AND t.silent_minutes < 180)
  ORDER BY s.sensor_id
 """
@@ -393,7 +397,7 @@ BEYOND = {
 # what happened, per room and with the local time; then the one thing to do; then the invitation, last. A line is
 # always named with its owner and its unit. A "what changed" sentence says what a person would say about the room
 # ("Studio was more humid than usual"), never "the damp ran higher".
-T = {
+T = Localized({
     "en": {
         "folded": "Overnight and this morning.",
         "state_hot": "🥵 It is dangerously hot inside.",
@@ -402,6 +406,15 @@ T = {
         "state_warm": "🌫️ The air inside is middling: not clean, not unhealthy.",
         "state_clean": "✅ The air inside is clean.",
         "state_no_sensor": "🛰️ No sensor inside yet, so what follows is the district and not your rooms.",
+        # a community node speaks of the air of the place, from its own outdoor sensors, else the public stations
+        "state_out_bad": "😷 The air here is unhealthy right now.",
+        "state_out_warm": "🌫️ The air here is middling: not clean, not unhealthy.",
+        "state_out_clean": "✅ The air here is clean.",
+        "state_out_none": "🛰️ No station here has sent an air reading yet.",
+        # fewer than three stations agree: the station is named, never the whole place (Tomas 29 Nov 2026)
+        "state_at_bad": "😷 The air at {place} is unhealthy right now.",
+        "state_at_warm": "🌫️ The air at {place} is middling: not clean, not unhealthy.",
+        "state_at_clean": "✅ The air at {place} is clean.",
         "high_pm25": "The air in {place} was dirtier than usual.",
         "low_pm25": "The air in {place} was cleaner than usual.",
         "high_temp": "{place} was warmer than usual.",
@@ -439,6 +452,13 @@ T = {
         "state_warm": "🌫️ Udara di dalam sedang-sedang: belum bersih, belum tidak sehat.",
         "state_clean": "✅ Udara di dalam bersih.",
         "state_no_sensor": "🛰️ Belum ada sensor di dalam, jadi ini kecamatan, bukan ruangan Anda.",
+        "state_out_bad": "😷 Udara di sini sedang tidak sehat.",
+        "state_out_warm": "🌫️ Udara di sini sedang-sedang: belum bersih, belum tidak sehat.",
+        "state_out_clean": "✅ Udara di sini bersih.",
+        "state_out_none": "🛰️ Belum ada stasiun di sini yang mengirim data udara.",
+        "state_at_bad": "😷 Udara di {place} sedang tidak sehat.",
+        "state_at_warm": "🌫️ Udara di {place} sedang-sedang: belum bersih, belum tidak sehat.",
+        "state_at_clean": "✅ Udara di {place} bersih.",
         "high_pm25": "Udara di {place} lebih kotor dari biasanya.",
         "low_pm25": "Udara di {place} lebih bersih dari biasanya.",
         "high_temp": "{place} lebih hangat dari biasanya.",
@@ -475,6 +495,13 @@ T = {
         "state_warm": "🌫️ El aire de dentro está a medias: ni limpio ni insalubre.",
         "state_clean": "✅ El aire de dentro está limpio.",
         "state_no_sensor": "🛰️ Aún no hay sensor dentro, así que esto es la zona y no tus habitaciones.",
+        "state_out_bad": "😷 El aire aquí está insalubre ahora mismo.",
+        "state_out_warm": "🌫️ El aire aquí está a medias: ni limpio ni insalubre.",
+        "state_out_clean": "✅ El aire aquí está limpio.",
+        "state_out_none": "🛰️ Ninguna estación de aquí ha enviado aún una lectura del aire.",
+        "state_at_bad": "😷 El aire en {place} está insalubre ahora mismo.",
+        "state_at_warm": "🌫️ El aire en {place} está a medias: ni limpio ni insalubre.",
+        "state_at_clean": "✅ El aire en {place} está limpio.",
         "high_pm25": "El aire en {place} estuvo más sucio de lo habitual.",
         "low_pm25": "El aire en {place} estuvo más limpio de lo habitual.",
         "high_temp": "En {place} hizo más calor de lo habitual.",
@@ -503,7 +530,7 @@ T = {
         "todo_none": "No hay nada que hacer antes del próximo informe.",
         "ask": "Pregúntame lo que quieras sobre el aire, el calor o el mar.",
     },
-}
+})
 
 
 # app/agent.py::health_check's `fix` is for whoever runs the node (shell commands, ids); the morning message says the
@@ -525,6 +552,17 @@ def _place(row: dict) -> str:
     is left after the dash; anything else is used whole, and a sensor with no name at all is its id."""
     name = (row.get("name") or "").strip()
     return (name.split(" - ")[-1].strip() or name) if name else str(row.get("sensor_id") or "")
+
+
+BANDS = ("clean", "warm", "bad")
+
+
+def _air(r: dict):
+    return r.get("mean_15m") or r.get("mean_1h") or r.get("last")
+
+
+def _band(v: float) -> str:
+    return "bad" if v >= ACT else "warm" if v >= CLEAN else "clean"
 
 
 def _n(v: float) -> str:
@@ -560,6 +598,16 @@ def sheet(b: dict, locale: str = "en") -> str:
             for a in b.get("open_act") or [] if (a.get("rule") or "").startswith("heat/")]
     heat += [(f"heat/{e.get('kind')}", rooms_said(e.get("rooms") or [], loc), e.get("at"))
              for e in b.get("open_events") or [] if e.get("issue") == "heat"]
+    house = is_house()
+    if not house:
+        # a community node measures no rooms: no indoor air, no room heat. Its headline is the air outside, its own
+        # outdoor sensors first, else the public stations around it.
+        heat = []
+        out = [[r for r in now if r.get("kind") == "sensor" and not r.get("indoor") and r["metric"] == "pm25"
+                and bool(r.get("local")) is own and _air(r) is not None] for own in (True, False)]
+        out = out[0] or out[1]
+        indoor = [_air(r) for r in out]
+    pre = "state_" if house else "state_out_"
     kinds = {k for k, _, _ in heat}
     if "heat/heat_danger" in kinds or "heat/danger" in kinds:
         parts.append(lead + t["state_hot"])          # feels like 40 °C or more: the one heat line called danger
@@ -567,10 +615,19 @@ def sheet(b: dict, locale: str = "en") -> str:
         # heat_stress_now's 35 is node #1's ordinary afternoon (SPEC_alerts §1): said as a fact, never as danger
         parts.append(lead + t["state_heat"])
     elif not indoor:
-        parts.append(lead + t["state_no_sensor"])
+        parts.append(lead + t["state_no_sensor" if house else "state_out_none"])
+    elif house:
+        parts.append(lead + t[pre + _band(max(indoor))])
     else:
-        worst = max(indoor)
-        parts.append(lead + t["state_bad" if worst >= ACT else "state_warm" if worst >= CLEAN else "state_clean"])
+        # "the air here" only when three or more stations read alike; a station that reads worse than them, or any
+        # station when fewer agree, is named (Tomas 29 Nov 2026)
+        n = {k: sum(_band(v) == k for v in indoor) for k in BANDS}
+        common = max(BANDS, key=lambda k: (n[k], BANDS.index(k)))
+        top = max(out, key=_air)
+        line = [t[pre + common]] if n[common] >= 3 else []
+        if not line or BANDS.index(_band(_air(top))) > BANDS.index(common):
+            line.append(t["state_at_" + _band(_air(top))].format(place=_place(top)))
+        parts.append(lead + " ".join(line))
 
     # 2. what happened, per room, with the local time: heat, the act alerts and where they stand now, what ran unusual,
     # and what only the models know — one paragraph
@@ -594,7 +651,7 @@ def sheet(b: dict, locale: str = "en") -> str:
         cur = next((r for r in now if r["sensor_id"] == a.get("sensor_id") and r["metric"] == metric), None)
         v = None if not cur else (cur.get("mean_15m") or cur.get("mean_1h") or cur.get("last"))
         hm = _at(a.get("at"), tz)
-        if v is None or hm is None or _place(cur) in places:
+        if v is None or hm is None or _place(cur) in places or (cur.get("indoor") and not house):
             continue                    # one sentence per room: the newest alert on it (alerts come newest first)
         places.add(_place(cur))
         over = v >= line
@@ -609,6 +666,8 @@ def sheet(b: dict, locale: str = "en") -> str:
     moved, seen = [], set()
     for s in b.get("series") or []:
         if not (s.get("local") and s.get("kind") == "sensor" and abs(s.get("notability") or 0) >= 1.5):
+            continue
+        if s.get("indoor") and not house:
             continue
         if f"high_{s['metric']}" not in t:
             continue                    # a metric with no household word (bme_iaq) is never named: it reached a report raw

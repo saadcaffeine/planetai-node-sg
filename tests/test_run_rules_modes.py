@@ -8,7 +8,7 @@ import pathlib
 
 src = pathlib.Path(__file__).resolve().parent.parent / "app" / "main.py"
 tree = ast.parse(src.read_text())
-fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("run_rules", "_event_keyboard")]
+fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("run_rules", "rule_text", "_event_keyboard")]
 code = compile(ast.Module(body=fns, type_ignores=[]), "run_rules", "exec")
 
 import sys  # noqa: E402
@@ -29,8 +29,12 @@ class Msg:
         self.event = type("E", (), {"level": level, "id": 7, "issue": "heat"})()
 
 
-def run(mode, buttons=False):
+answers = []   # what each send names for an answer on Reticulum (channels.reticulum_answers), newest run only
+
+
+def run(mode, buttons=False, house=True, rules=None, enq=None):
     sqls, notified, ran, kbs = [], [], [], []
+    answers.clear()
 
     class Cur:
         def execute(self, sql, *a):
@@ -43,6 +47,9 @@ def run(mode, buttons=False):
         def cursor(self):
             return contextlib.nullcontext(Cur())
 
+        def transaction(self):
+            return contextlib.nullcontext()
+
     @contextlib.contextmanager
     def db():
         yield Con()
@@ -51,7 +58,7 @@ def run(mode, buttons=False):
         pass
 
     packs, index, events_pg, settings, log = NS(), NS(), NS(), NS(), NS()
-    packs.load_rules = lambda: [OLD, OTHER, KINDED]
+    packs.load_rules = lambda: rules or [OLD, OTHER, KINDED]
     packs.emit = lambda *a: None          # Home Assistant and any other hook: a pack since 22 Oct
     index.run_ro = lambda cur, sql: (sqls.append(sql), [{"sensor_id": "s", "x": 1}])[1]
     events_pg.candidates = lambda rule, rows: ["cand"]
@@ -62,10 +69,15 @@ def run(mode, buttons=False):
     log.warning = log.info = lambda *a: None
     sent_levels = []
     g = dict(packs=packs, index=index, events_pg=events_pg, settings=settings, log=log, db=db, _act=actions,
-             notify=lambda lvl, text, keyboard=None, home="": (notified.append(text), sent_levels.append(lvl), kbs.append(keyboard)),
+             notify=lambda lvl, text, keyboard=None, home="", answer="": (notified.append(text), sent_levels.append(lvl),
+                                                                        kbs.append(keyboard), answers.append(answer)),
              _alert_home=lambda issue: "",
              run_report=lambda cur: None, _quiet=lambda lvl: False, LOCALE=lambda: "en", _local_now=lambda: "now")
-    g.update(buttons=buttons_mod, json=json)
+    def _enq(cur, rule, row, sid, now):
+        if enq is not None:
+            enq.append((rule["id"], dict(row), sid))
+        return True
+    g.update(feeds=type("F", (), {"enqueue": staticmethod(_enq)}), buttons=buttons_mod, json=json, placewords=type("P", (), {"is_house": staticmethod(lambda: house), "swap": staticmethod(lambda t, loc: t)}))
     exec(code, g)
     g["run_rules"]()
     return sqls, notified, ran, kbs
@@ -92,6 +104,7 @@ assert sum(s.startswith("INSERT") for s in sqls) == 2, "both old rules still rec
 assert "old 1" not in notified, "an old rule of a pack the engine replaces is recorded, not sent"
 assert notified == ["other 1", "engine says"], notified
 assert kbs == [None, None], "no bot, no buttons: TELEGRAM_BUTTONS=0 sends every message bare (SPEC_alerts §7)"
+assert answers == ["1", "e7"], f"a rule's message is answered by its alert id, an event's by e and its id: {answers}"
 print("  events: the engine's sent messages go out (held and text-less ones do not); old heat/air rules are recorded,")
 print("          not sent; rules of packs the engine does not replace send as before")
 
@@ -102,3 +115,19 @@ assert [[(b["text"], b["callback_data"]) for b in row] for row in kbs[1]] == \
     [[("Done", "ev:7:acted"), ("Not now", "ev:7:acknowledged"), ("Doesn't fit", "ev:7:dismissed")]], \
     f"the event's message carries the wire's three words and the bot's contract: {kbs[1]}"
 print("  events + bot: the engine's message rides the three buttons, the rule's own message goes bare")
+
+sqls, notified, ran, kbs = run("events", buttons=True, house=False)
+assert notified == ["other 1", "engine says"] and kbs == [None, None], f"a community node sends no buttons: {kbs}"
+print("  events + bot on a community node: every message goes bare, nobody is asked to answer")
+
+# a rule with a `feed:` block queues its line after the alerts row; `feed_only` never sends, and a private node skips it
+FEED = {"id": "fire/f", "sql": "F_SQL", "message": "m {x}", "level": "act", "feed": {"name": "fire", "en": "x"}}
+ONLY = {"id": "air/f_only", "sql": "O_SQL", "message": "m", "level": "act", "feed_only": True, "feed": {"name": "air", "en": "x"}}
+enq = []
+sqls, notified, ran, kbs = run("rules", house=False, rules=[FEED, ONLY], enq=enq)
+assert [e[0] for e in enq] == ["fire/f", "air/f_only"] and enq[0][2] == "s", enq
+assert notified == ["x"], f"a feed_only rule is never sent, and a community node says the feed line, not the household message: {notified}"
+assert sum(s.startswith("INSERT") for s in sqls) == 2
+sqls, notified, ran, kbs = run("rules", house=True, rules=[ONLY], enq=(enq := []))
+assert not enq and not notified and not sqls, "a feed_only rule on a private node writes nothing and does not run"
+print("  feed block: queued after the alerts row; feed_only records at info, never sends; a private node skips it")

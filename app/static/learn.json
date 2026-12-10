@@ -43,7 +43,7 @@
      "Seberapa baru bacaan di halaman ini?"
     ]
    },
-   "quote": "The bar runs along the top of every door but the Wall: the node's name and place, the five doors in the order Now,\nPlace, Node, Data, Wall, then an as-of line (`LIVE · as of 19:00`, or `CAPTURE` on a fixture, with `· locked` on a\nscreen without a token)",
+   "quote": "The bar runs along the top of every door but the Wall: the node's name, what kind of node it is, its place, the five doors in the order Now,\nPlace, Node, Data, Wall, then an as-of line (`LIVE · as of 19:00`, or `CAPTURE` on a fixture, with `· locked` on a\nscreen without a token)",
    "section": "The bar and the foot",
    "title": "The bar at the top",
    "url": "https://planetai.fab.city/docs/dashboard/#the-bar-and-the-foot"
@@ -288,6 +288,30 @@
    "title": "The API",
    "url": "https://planetai.fab.city/docs/api/"
   },
+  "data-calibrate": {
+   "anchor": "data",
+   "more": "A sensor a keeper names beside a better one is corrected against it, on this page only, and only while the corrected number has been at least a tenth closer on days the line never saw.",
+   "page": "dashboard.md",
+   "page_title": "The dashboard",
+   "questions": {
+    "en": [
+     "Why does this sensor show two numbers?",
+     "Why is the corrected number gone?"
+    ],
+    "es": [
+     "¿Por qué este sensor muestra dos números?",
+     "¿Por qué desapareció el número corregido?"
+    ],
+    "id": [
+     "Mengapa sensor ini menampilkan dua angka?",
+     "Mengapa angka yang dikoreksi hilang?"
+    ]
+   },
+   "quote": "**Corrections**, a tab of its own, has one row for each pair a keeper named in Set up, under Calibrate: the\nsensor, its measured and corrected numbers, what it is corrected against, how far off each has been, the line it\nfitted, and when it was last checked or why it is not shown.",
+   "section": "Data",
+   "title": "Corrections",
+   "url": "https://planetai.fab.city/docs/dashboard/#data"
+  },
   "data-head": {
    "anchor": "data",
    "more": "The head counts what the tabs draw, the hourly values, the model and satellite values and the decisions, and links to today's open file.",
@@ -407,6 +431,30 @@
    "section": "The strips",
    "title": "Hours over the line, per day",
    "url": "https://planetai.fab.city/docs/dashboard/#the-strips"
+  },
+  "data-predict": {
+   "anchor": "data",
+   "more": "A forecast is not a reading and is drawn apart from them. It comes from a general model, not adapted here, and a day appears only once the model has been closer than yesterday repeated.",
+   "page": "dashboard.md",
+   "page_title": "The dashboard",
+   "questions": {
+    "en": [
+     "Will the air be better or worse tomorrow?",
+     "Why is a day not shown for some series?"
+    ],
+    "es": [
+     "¿El aire estará mejor o peor mañana?",
+     "¿Por qué no se muestra un día en algunas series?"
+    ],
+    "id": [
+     "Apakah udara besok lebih baik atau lebih buruk?",
+     "Mengapa sebuah hari tidak ditampilkan untuk sebagian deret?"
+    ]
+   },
+   "quote": "With the `predict` pack on, Models and satellite has a second part: the range a general model expects today and tomorrow for each of the node's own series, and its mean error beside that of yesterday repeated. A day is drawn only with at least 7 scored days and the model's error strictly below yesterday's, otherwise the row says why.",
+   "section": "Data",
+   "title": "Its own readings, forecast",
+   "url": "https://planetai.fab.city/docs/dashboard/#data"
   },
   "data-readings": {
    "anchor": "data",
@@ -739,7 +787,7 @@
      "Mengapa prakiraan adalah konteks, bukan ramalan?"
     ]
    },
-   "quote": "Official and model weather for this point over the next 72 hours, as context for reading the node's own air.\nIt fetches and does not predict, and it never sends an alert.",
+   "quote": "Official and model weather for this point over the next 72 hours, as context for reading the node's own air.\nIt fetches and does not predict, and it never sends a household an alert.",
    "section": "forecast",
    "title": "Context, not a prediction",
    "url": "https://planetai.fab.city/docs/packs-reference/#forecast"
@@ -955,9 +1003,57 @@
      "Mengapa tempat kami ditampilkan sebagai sel yang begitu besar?"
     ]
    },
-   "quote": "the nodes listed and heard by radio, then a globe at most a third of the screen high",
+   "quote": "the nodes listed and heard by radio, and a globe at most a third of the screen high",
    "section": "Node",
    "title": "The globe",
+   "url": "https://planetai.fab.city/docs/dashboard/#node"
+  },
+  "node-ledger": {
+   "anchor": "node",
+   "more": "The drawing's counts as rows. Readings need the token; what the node does not count yet says so.",
+   "page": "dashboard.md",
+   "page_title": "The dashboard",
+   "questions": {
+    "en": [
+     "How many readings came in today?",
+     "Why is something not counted yet?"
+    ],
+    "es": [
+     "¿Cuántas lecturas llegaron hoy?",
+     "¿Por qué algo no se cuenta todavía?"
+    ],
+    "id": [
+     "Berapa banyak bacaan yang masuk hari ini?",
+     "Mengapa ada yang belum dihitung?"
+    ]
+   },
+   "quote": "the same as rows under the drawing, each with its count; a row's own line says when, if it is not now. A count the node does not keep yet, such as the bot's subscribers or the public link's visits, says not counted yet",
+   "section": "Node",
+   "title": "Comes in, it serves",
+   "url": "https://planetai.fab.city/docs/dashboard/#node"
+  },
+  "node-network": {
+   "anchor": "node",
+   "more": "A community node's network: what reaches it on the left and what it serves on the right. A dashed line carries nothing yet.",
+   "page": "dashboard.md",
+   "page_title": "The dashboard",
+   "questions": {
+    "en": [
+     "Which homes send to this node?",
+     "What does this node serve?"
+    ],
+    "es": [
+     "¿Qué casas envían a este nodo?",
+     "¿Qué sirve este nodo?"
+    ],
+    "id": [
+     "Rumah mana yang mengirim ke node ini?",
+     "Apa yang dilayani node ini?"
+    ]
+   },
+   "quote": "on a community node only, the node as a dark hexagon in the middle: the homes that send to it, its own sensors, the public stations, the mesh and the model points on the left, arrows pointing in; what it serves and sends on the right, from the bot to the open export, arrows pointing out.",
+   "section": "Node",
+   "title": "What it takes in and what it serves",
    "url": "https://planetai.fab.city/docs/dashboard/#node"
   },
   "node-refusals": {
@@ -1007,6 +1103,30 @@
    "section": "Node",
    "title": "What it remembers",
    "url": "https://planetai.fab.city/docs/dashboard/#node"
+  },
+  "node-reticulum": {
+   "anchor": "what-it-does-on-a-node-today",
+   "more": "The address to write to from Sideband, whether this node dials the Fab City hub, how many nodes it hears, where its alerts go and what it answers. All of it is read from GET /health's reticulum.",
+   "page": "reticulum.md",
+   "page_title": "Reticulum",
+   "questions": {
+    "en": [
+     "How do I get this node’s alerts on my phone?",
+     "Which nodes can hear this one?"
+    ],
+    "es": [
+     "¿Cómo recibo las alertas de este nodo en el teléfono?",
+     "¿Qué nodos pueden oír a este?"
+    ],
+    "id": [
+     "Bagaimana saya menerima peringatan node ini di ponsel?",
+     "Node mana yang bisa mendengar node ini?"
+    ]
+   },
+   "quote": "**An address.** The bridge gives the node an LXMF address, 32 hexadecimal characters. Sideband and NomadNet, the\n  Reticulum messengers, can write to it.\n- **Alerts as messages.** Every `act` alert goes, in full, to each address in Set up › Sharing › Reticulum alert\n  addresses.",
+   "section": "What it does on a node today",
+   "title": "Reticulum",
+   "url": "https://planetai.fab.city/docs/reticulum/#what-it-does-on-a-node-today"
   },
   "node-running": {
    "anchor": "node",
@@ -1099,7 +1219,7 @@
      "Stasiun mana di dekat kami yang udaranya paling kotor?"
     ]
    },
-   "quote": "**The air around it**, under Around the house: the map of the stations around the house. Each public station has\nits 15-minute mean, a red square beside one over the air's line, the house is one mark with its own sensors' range,\nand a screen with the token gets the distance rings and cells.",
+   "quote": "**The air around it**, under Around the house: the map beside the figure, which follows the row pressed and is headed\n\"The air around it\", \"The heat around it\", \"The power around it\" or \"The water around it\".",
    "section": "Now",
    "title": "The stations around the house",
    "url": "https://planetai.fab.city/docs/dashboard/#now"
@@ -1512,6 +1632,30 @@
    "title": "Species confirmed here",
    "url": "https://planetai.fab.city/docs/place/#images-and-species"
   },
+  "place-territory": {
+   "anchor": "the-territory",
+   "more": "The ground a community node covers, cell by cell: its own, the homes that send to it, the stations and the mesh, and the cells read in the last day. What stands outside is not drawn.",
+   "page": "place.md",
+   "page_title": "The Place door",
+   "questions": {
+    "en": [
+     "Which cells of our territory have no reading?",
+     "Which homes send to this node?"
+    ],
+    "es": [
+     "¿Qué celdas de nuestro territorio no tienen lectura?",
+     "¿Qué casas envían a este nodo?"
+    ],
+    "id": [
+     "Sel mana di wilayah kami yang belum ada bacaan?",
+     "Rumah mana yang mengirim ke node ini?"
+    ]
+   },
+   "quote": "On a community node the map opens on the ground it covers, its seven resolution-7 cells, drawn as the 49\nresolution-8 cells inside them. Its own cell is filled in blue. A home that sends to it fills the cell it stands in,\nnever its point.",
+   "section": "The territory",
+   "title": "The territory",
+   "url": "https://planetai.fab.city/docs/place/#the-territory"
+  },
   "place-tools": {
    "anchor": "the-tools",
    "more": "The tools that run on this node today, and the ones still to come, marked not yet. Rings and distance draws the 2, 5 and 15 km rings from the node's own point. Without a token they stay quiet.",
@@ -1537,10 +1681,10 @@
    "url": "https://planetai.fab.city/docs/place/#the-tools"
   },
   "presence": {
-   "anchor": "reticulum-lxmf",
+   "anchor": "presence",
    "more": "The cell drawn here is the one this node would announce, and its area is the whole of what a stranger on the radio learns. GET /presence answers with enabled false until RETICULUM_PRESENCE=1.",
-   "page": "channels.md",
-   "page_title": "Channels",
+   "page": "reticulum.md",
+   "page_title": "Reticulum",
    "questions": {
     "en": [
      "What does this node announce over radio?",
@@ -1555,10 +1699,10 @@
      "Seberapa kasar sel yang diumumkannya?"
     ]
    },
-   "quote": "Presence is separate and off by default: with `RETICULUM_PRESENCE=1` the bridge announces the node's name and a\ncoarse H3 cell every half hour, at `RETICULUM_PRESENCE_RES` (3) and never finer than resolution 6, whatever the\nsetting says, so an exact place never leaves.",
-   "section": "Reticulum, LXMF",
+   "quote": "Presence is separate and off by default: with `RETICULUM_PRESENCE=1` the bridge announces the node's name and a\ncoarse H3 cell, its version, kind and node id every half hour, at `RETICULUM_PRESENCE_RES` (3) and never finer than resolution 6, whatever the\nsetting says, so an exact place never leaves.",
+   "section": "Presence",
    "title": "A coarse cell, and never finer",
-   "url": "https://planetai.fab.city/docs/channels/#reticulum-lxmf"
+   "url": "https://planetai.fab.city/docs/reticulum/#presence"
   },
   "production": {
    "anchor": "",
@@ -1819,7 +1963,7 @@
      "Bagaimana agar semua layar di rumah bisa membaca node?"
     ]
    },
-   "quote": "The gear opens Set up, a page of its own with a sticky list of its twelve sections under five headings: This place\n(Basics, Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model), Who can see it (Sharing, Keys, This\nscreen) and The machine (System, Machine, Updates).",
+   "quote": "The gear opens Set up, a page of its own with a sticky list of its twelve sections under five headings, thirteen on a community node: This place\n(Basics, Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model, and on a community node Subscribers), Who can see it (Sharing, Keys, This\nscreen) and The machine (System, Machine, Updates).",
    "section": "Set up",
    "title": "The sections",
    "url": "https://planetai.fab.city/docs/dashboard/#set-up"
@@ -2223,16 +2367,20 @@
   "place-image",
   "place-layers",
   "place-map",
+  "place-territory",
   "place-tools",
   "place-orbit",
   "place-species",
   "place-changing",
   "node-verdict",
+  "node-network",
+  "node-ledger",
   "node-flow",
   "node-cells",
   "node-remember",
   "node-around",
   "node-globe",
+  "node-reticulum",
   "node-running",
   "node-refusals",
   "data-head",
@@ -2241,6 +2389,8 @@
   "data-week",
   "data-perday",
   "data-models",
+  "data-predict",
+  "data-calibrate",
   "data-images",
   "data-things",
   "data-ledger",

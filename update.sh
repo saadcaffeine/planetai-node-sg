@@ -321,8 +321,22 @@ for always in things eyes; do
 done
 
 # 6. rebuild and restart
+# 6a. NODE_KIND is read from .env at start and is not a setting: a row left in the settings table by an older
+# node moves to .env when the two differ, and the row goes either way.
+nk="$(pq "SELECT value FROM settings WHERE key = 'NODE_KIND'" | tr A-Z a-z)"
+if [[ -n "$nk" && "$nk" =~ ^[a-z]+$ && "$nk" != "$(envval NODE_KIND)" ]]; then
+  if grep -q "^NODE_KIND=" .env; then sed -i.bak "s|^NODE_KIND=.*|NODE_KIND=${nk}|" .env && rm -f .env.bak; else echo "NODE_KIND=${nk}" >> .env; fi
+  echo "   NODE_KIND moved from the settings table to .env: ${nk}"
+fi
+pq "DELETE FROM settings WHERE key = 'NODE_KIND'" >/dev/null || true
+
 say "rebuilding"
 spin "building the image (pip installs; a minute or two)" docker compose build app || die "the image did not build; the node keeps running the version it had. See $ULOG"
+# The forecast model's image carries torch, so only a node that turned it on (planetai models pull) builds it. Like the
+# Reticulum bridge below, an image that does not build is not a failed update: the old one keeps running.
+case ",$(envval COMPOSE_PROFILES)," in *,models,*)
+  spin "building the models image" docker compose build models || warn "the models image did not build; it keeps running the one it had. See $ULOG";;
+esac
 # The Reticulum bridge, where it is on, fetched again when bin/planetai pins a new commit and rebuilt, so the node runs
 # the bridge its release names. Before 23 Oct 2026 an update never rebuilt it. Its identity is in the `reticulum`
 # volume, so the address stays. A bridge that does not build is not a failed update: the old one keeps running.
@@ -335,6 +349,19 @@ esac
 VER="$(git describe --tags --always 2>/dev/null || cat VERSION 2>/dev/null || echo dev)"
 if grep -q "^NODE_VERSION=" .env; then sed -i.bak "s|^NODE_VERSION=.*|NODE_VERSION=${VER}|" .env && rm -f .env.bak; else echo "NODE_VERSION=${VER}" >> .env; fi
 spin "restarting the containers" docker compose up -d || die "the containers did not start; see $ULOG"
+# The LoRa gateway (tools/radio.py) runs on the host, not in compose: macOS cannot pass USB into a container. So the
+# rebuild above never reaches it, and node #1's gateway ran a month-old radio.py while main changed it under it
+# (24 Nov 2026). Restart it where `planetai radio gateway --install` put its service; a node without one sees nothing.
+# A gateway that does not restart is not a failed update: it keeps running the radio.py it had.
+restart_radio() {
+  local cmd
+  if [[ -f "$HOME/Library/LaunchAgents/city.fab.planetai.radio.plist" ]]; then cmd=(launchctl kickstart -k "gui/$(id -u)/city.fab.planetai.radio")
+  elif [[ -f "$HOME/.config/systemd/user/planetai-radio.service" ]]; then cmd=(systemctl --user try-restart planetai-radio)
+  else return 0; fi
+  spin "restarting the LoRa gateway (it runs on this machine, outside the containers)" "${cmd[@]}" \
+    || warn "the LoRa gateway did not restart, so it keeps running the radio.py it had. By hand:  ${cmd[*]}"
+}
+restart_radio
 
 # 7. verify
 # wait for the app to answer rather than a fixed 8 s: on node #1 (a Mac mini under Colima) the container takes ~11 s

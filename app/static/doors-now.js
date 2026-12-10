@@ -5,7 +5,7 @@
    routes it reads and its stage; every figure carries its comparison; the node's words are never shouted; provenance
    is a pill in ink. The scales are Place's: the kicker links there and draws no rail. */
 VIEWS.now = function () {
-  rows(); drawDeclared(); drawAsks(); drawNow();
+  rows(); waterRow(); drawDeclared(); drawAsks(); drawNow();
   aroundMap($('#rose')); thingsLine($('#nthings')); rememberLoad().then(() => decision()); drawBoard('now');   /* the usual hour joins "Nothing is asked now" */
   $('#ncityrow').innerHTML = indexScreen(D.index_place);   /* the city screen's readout, over the map (doors-place.js) */
   /* Next days (SPEC_next_days §5) is a part of Now; #now/next, the address the switch kept until 4 Nov, scrolls to it */
@@ -96,7 +96,7 @@ function loadEnergy() {
   ENERGY = null;
   return doorsFetch('/energy').then(r => r.ok ? r.json() : null).catch(() => null).then(e => {
     ENERGY = e; if (D) D.energy = e;
-    if (S.issue === 'energy' && $('#energy')) drawEnergy($('#energy'), e);
+    if (S.issue === 'energy' && $('#energy')) { drawEnergy($('#energy'), e); aroundMap($('#rose')); }
     return e;
   });
 }
@@ -175,10 +175,15 @@ function drawEnergy(el, E) {
 }
 function drawNow() {
   /* a phone draws the day alone and the week as one row a day it can press (weekRows): 13 px cells are no target */
-  const phone = innerWidth <= 480, isEnergy = S.issue === 'energy', ep = $('#energy');
+  const phone = innerWidth <= 480, isEnergy = S.issue === 'energy', isWater = S.issue === 'water', ep = $('#energy'), wp = $('#waterp');
   if (ep) ep.hidden = !isEnergy;
-  $('#svg').style.display = isEnergy ? 'none' : '';
-  if (isEnergy) {
+  if (wp) wp.hidden = !isWater;
+  $('#svg').style.display = isEnergy || isWater ? 'none' : '';
+  if (isWater) {
+    $('#week').hidden = true;
+    $('#fighead').textContent = ''; $('#figline').innerHTML = '';
+    if (wp) drawWater(wp, NOW_SUPPLY);
+  } else if (isEnergy) {
     $('#week').hidden = true;
     $('#fighead').textContent = ''; $('#figline').innerHTML = '';
     if (ep) drawEnergy(ep, (D && D.energy) || ENERGY);
@@ -236,7 +241,7 @@ function readout() {
   }
   $('#sentence').innerHTML = (it.pix ? `<svg class="pix" aria-hidden="true"><use href="${NODE}signs.svg#${it.pix}"/></svg>` : '') + `<span class="said">${s}${tag ? `<span class="ntag">${esc(tag)}</span>` : ''}</span>`;
   /* the four distances, one quiet line: the drawing above already draws three of them */
-  /* the four distances as an encoder bank (Field Synthesizer variation, after the export's "spatial ladder"): a dial a
+  /* the four distances as an encoder bank (Field Synthesizer variation): a dial a
      distance, its sweep the figure against a scale shared by all four, a red tick where the line is, the sweep red
      only past it. The stroke is the figure's own: the house solid, the street dashed, the ring dotted, the region
      sparse. Same numbers, same words, same provenance as the line it replaces. */
@@ -257,7 +262,7 @@ function readout() {
   }).join('');
   /* the same four figures as the screen's header ramp (evolution variation): the distance and its word, the value and
      where it came from */
-  /* the screen's readout strip (Field Synthesizer variation, after the export's VALUE PEAK / CURRENT readouts): the
+  /* the screen's readout strip (Field Synthesizer variation): the
      day's peak at the hero distance, the figure now, the line, and the hours over it today */
   const ramp = $('#nramp'), day = dayOf(b), sd = (it.series || {})[hd] || [];
   if (ramp) {
@@ -279,7 +284,8 @@ function readout() {
    asking, else an alert still true. On 14 Oct this read the events alone and said "No event was open for air" beside a
    Wall showing an open ask. A past hour is history: the events open then. The frame (.decide) and the buttons are
    drawn only while something is asked; otherwise What to do is one plain line, with the hour it is usually worst. */
-function decision() { decideLine(); stripFold(); }
+/* a community node sends feeds and asks nobody to act: What to do is not drawn at all, nor the band that holds it */
+function decision() { const none = notHouse((D.health || {}).kind), band = $('.nstrip'); if (band) band.style.display = none ? 'none' : ''; if (($('#decide').hidden = none)) return; decideLine(); stripFold(); }
 function decideLine() {
   const k = S.issue, it = D.issues[k], B = D.buttons, live = S.i === D.now, ask = live ? (it.asking || [])[0] : null;
   const head = '<h2 class="nh">What to do</h2>', usual = live ? usualLine(k) : '';
@@ -363,7 +369,8 @@ function drawAsks() {
   const el = $('#asks'), f = el.querySelector('form');
   /* the words somebody is typing outlive a redraw: Now redraws on every resize, and a phone's keyboard is one */
   if (f && (f.contains(document.activeElement) || f.note.value)) return;
-  const lc = D.locale, asks = asksFrom(D.alerts, D.actions, Date.now());
+  /* a community node asks nobody to act: its alerts may carry a pack's buttons, and POST /actions refuses every answer */
+  const lc = D.locale, asks = notHouse((D.health || {}).kind) ? [] : asksFrom(D.alerts, D.actions, Date.now());
   el.hidden = !asks.length;
   el.innerHTML = asks.map(({ alert: a, rows, answers }) => {
     const t = String(a.text || '').split('\n'), text = t.slice(0, 6).join('\n') + (t.length > 6 ? '\n…' : '');
@@ -442,9 +449,11 @@ document.addEventListener('submit', async ev => {
    phone page shares. Each sits beside the part of Now of the same stage (Tomas, 31 Oct): observe under the issue rows,
    decide and act under What to do (Now has no act part of its own), measure under Did it work. */
 function drawDeclared() {
-  const at = declaredBands(D.sections);
+  const at = declaredBands(D.sections), city = $('#ncity'), comm = notHouse((D.health || {}).kind);
   for (const m of ['observe', 'decide', 'measure']) { const el = $('#ndecl-' + m); el.innerHTML = at[m] || ''; el.hidden = !at[m]; }
-  $('#alsoread').hidden = !at.observe;   /* the observe bands have a row of their own, under both columns */
+  /* a community node reads the city's Index under Also read here, first, not beside its own rows (Tomas, 29 Nov 2026) */
+  if (comm) { const o = $('#ndecl-observe'); o.prepend(city); o.hidden = false; }
+  $('#alsoread').hidden = !at.observe && !comm;   /* the observe bands have a row of their own, under both columns */
 }
 
 /* Around the house: the issues drawn by the hour, one row each; a row moves the page to that issue. Land and Coast
@@ -455,13 +464,47 @@ function rows() {
     return `<button class="row" data-k="${k}" data-kind="readout" aria-pressed="false"><span><span class="n">${said(it.name)}</span><span class="state ${it.state === 'act' ? 'act' : ''}">${esc(stateWord(it.state))}</span></span>`
       + `<span class="v" data-v></span><span class="sub" data-s></span></button>`;
   }).join('');
-  document.querySelectorAll('#rows .row').forEach(b => b.onclick = () => { S.issue = b.dataset.k; drawNow(); });
+  document.querySelectorAll('#rows button.row').forEach(b => b.onclick = () => { S.issue = b.dataset.k; drawNow(); aroundMap($('#rose')); });   /* the map follows the row pressed */
+}
+/* Water, after the issues' rows: where this place's water comes from (GET /supply, the Water supply row on Place), the
+   first source with how it holds, its kind as the value, the other sources under it. Pressed, Now draws the sources in
+   place of the day (drawWater) and the map shows where the first one's works are. No row until the keeper has stated
+   a source. */
+let NOW_SUPPLY;
+function waterRow() {
+  const put = W => {
+    const el = $('#rows'), h = waterAround(W);
+    if (!el || !h || el.querySelector('[data-k="water"]')) return;
+    const at = el.querySelector('[data-k="energy"]');
+    if (at) at.insertAdjacentHTML('beforebegin', h); else el.insertAdjacentHTML('beforeend', h);
+    el.querySelector('[data-k="water"]').onclick = () => { S.issue = 'water'; drawNow(); aroundMap($('#rose')); };
+    if (S.issue === 'water') drawNow();
+  };
+  if (NOW_SUPPLY !== undefined) return put(NOW_SUPPLY);
+  doorsFetch('/supply').then(r => (r.ok ? r.json() : null)).catch(() => null).then(W => { NOW_SUPPLY = W; put(W); });
+}
+function waterAround(W) {
+  const src = W && Array.isArray(W.sources) ? W.sources.filter(s => s && s.id) : [], first = src[0];
+  if (!first) return '';
+  return `<button class="row" data-k="water" data-kind="readout" aria-pressed="false"><span><span class="n">Water</span>${first.holds ? `<span class="state">${esc(first.holds)}</span>` : ''}</span>`
+    + `<span class="v">${esc(first.kind)}</span><span class="sub">${src.map((s, i) => esc(supplyLine(s, !i, false))).join('. ')}</span></button>`;
+}
+/* Water on Now: the stated sources in order of use, each in words, and a way on to Place, where the supply row is */
+function drawWater(el, W) {
+  const src = W && Array.isArray(W.sources) ? W.sources.filter(s => s && s.id) : [];
+  el.innerHTML = src.length
+    ? `<p class="sent said">${esc(src.length > 1 ? `This place's water comes first from ${supplyLine(src[0], true, false)}. When that fails: ${src.slice(1).map(s => supplyLine(s, false, false)).join(', then ')}.` : `This place's water comes from ${supplyLine(src[0], true, false)}.`)}</p>`
+      + `<div class="sources">${src.map((s, i) => `<div class="src"><i class="dot" style="--seg:var(--d-water)"></i><span class="said">${esc(s.name)}</span><span class="mono">${esc([s.kind, s.holds].filter(Boolean).join(' · '))}</span>`
+        + `<span class="mono">${s.origin && s.origin.km != null ? `${Math.round(+s.origin.km) < 1 ? 'under 1' : Math.round(+s.origin.km)} km` : ''}</span><span class="pill">${i ? 'then' : 'first'}</span></div>`).join('')}</div>`
+      + `<p class="fine"><a href="#place">The supply row on Place ›</a></p>`
+    : '<p class="sent said">Nobody has said where this place\'s water comes from yet.</p>';
 }
 function rowsValues() {
   const date = dayOf(D.buckets[S.i]);
-  document.querySelectorAll('#rows .row').forEach(r => {
+  document.querySelectorAll('#rows button.row').forEach(r => {
     const k = r.dataset.k, it = D.issues[k], hd = it.hero_distance || 'region';
     r.setAttribute('aria-pressed', String(k === S.issue));
+    if (!r.querySelector('[data-v]')) return;   /* Water: its words are the sources, not an hour */
     // now is the live reading the title and the legend say, not the running hour's mean (audit, 15 Oct: 17 beside 10)
     const v = S.i === D.now || !it.hero_distance ? ((it.stack || {})[hd] || {}).value : val(k, hd, S.i), pd = (it.per_day || []).find(p => p.date === date);
     r.querySelector('[data-v]').innerHTML = `${num(`${k}.${hd}`, fmt(v, it.dp), `against the line, ${fmt(it.line, it.dp)} ${it.unit}`)}<small>${said(it.unit)}</small>`;
@@ -469,31 +512,59 @@ function rowsValues() {
   });
 }
 
-/* Who reads around this house, now, on the node's own street map (MapLibre for the base, deck.gl for the stations,
-   as on Place). Each station at the point /sensors gives this screen, its 15-minute mean beside it (GET /stats, as the
-   wall reads it); the house's own sensors as one dot at the node's point with their range. Over the air line, a red
-   square. A station pressed opens it in Data. Without WebGL it falls back to the rose. */
+/* Around this place, now, on the node's own street map (MapLibre for the base, deck.gl for the marks, as on Place).
+   It follows the row pressed (Tomas, 29 Nov): Air and Heat put each station at the point /sensors gives this screen,
+   its 15-minute mean beside it (GET /stats, as the wall reads it), PM2.5 for Air with a red square over the line,
+   temperature for Heat; Energy puts the substation and the plants where /energy says they are (a screen without the
+   token gets no points, so none are drawn); Water puts the works of each stated source /supply has on the map. The
+   house's own sensors are one dot at the node's point. A station pressed opens it in Data. The map is fitted to what
+   it draws each time, and again when the column beside it changes height. Without WebGL it falls back to the rose. */
 let NOWMAP = null;
+const AROUND = {
+  air: { head: 'The air around it', info: ['Air · the stations around it', 'PM2.5 now'], m: 'pm25' },
+  heat: { head: 'The heat around it', info: ['Heat · the stations around it', 'temperature now'], m: 'temp' },
+  energy: { head: 'The power around it', info: ['Energy · the grid around it', 'substation and plants'] },
+  water: { head: 'The water around it', info: ['Water · its works', 'in order of use'] },
+};
 async function aroundMap(el) {
   /* the register of the screen it sits on, when it sits on one (evolution variation), else the page's; its colours too */
   const rgba = (v, a = 1) => window.rgba(v, a, el);
+  const k = AROUND[S.issue] ? S.issue : 'air', A = AROUND[k], fig = el.closest('figure');
+  $('#nmaph').textContent = A.head;
+  if (fig && fig.querySelector('.sinfo')) fig.querySelector('.sinfo').innerHTML = A.info.map(t => `<span>${esc(t)}</span>`).join('');
   const theme = (el.closest('[data-theme]') || document.documentElement).dataset.theme || 'light', W = Math.min(360, el.parentNode.clientWidth), H = Math.round(W * 0.75);   /* a floor: the frame grows it to the day's screen (9 Nov: with the Index under it, 1.05 overran the screen) */
   if (!window.maplibregl || !window.deck || !window.groundBase) return rose(el, { size: W });
-  const M = 'pm25', line = (D.issues.air || {}).line, now15 = id => ((D.stats15[id] || {})[M] || [])[0] ?? null;
+  const M = A.m || 'pm25', it = D.issues[k] || {}, line = A.m && it.metric === M ? it.line : (k === 'air' ? (D.issues.air || {}).line : null);
+  const now15 = id => ((D.stats15[id] || {})[M] || [])[0] ?? null;
   const all = D.sensors.filter(s => s.lat != null && s.lon != null && s.source !== 'openstreetmap');
-  const house = all.filter(s => s.local && s.kind === 'sensor'), hv = house.map(s => now15(s.sensor_id)).filter(v => v != null);
-  const out = all.filter(s => !s.local && (s.kind === 'sensor' || s.kind === 'facility'))
-    .map(s => ({ ...s, p: [s.lon, s.lat], v: s.kind === 'sensor' ? now15(s.sensor_id) : null }));
-  const sea = all.find(s => s.sensor_id === 'marine-point'), C = (k, a = 1) => rgba(k, a);
+  const house = all.filter(s => s.local && s.kind === 'sensor'), hv = A.m ? house.map(s => now15(s.sensor_id)).filter(v => v != null) : [];
+  const out = A.m ? all.filter(s => !s.local && (s.kind === 'sensor' || s.kind === 'facility'))
+    .map(s => ({ ...s, p: [s.lon, s.lat], v: s.kind === 'sensor' ? now15(s.sensor_id) : null })) : [];
+  const E = (D && D.energy) || ENERGY, ok = q => q && q.lat != null && q.lon != null;
+  const works = k === 'energy' ? ((E && E.sources) || []).filter(ok).map(s => ({ p: [s.lon, s.lat], name: s.name, kind: s.kind, fossil: s.fossil,
+      tag: [s.fuel || s.kind, s.mw != null ? `${fmt(s.mw, s.mw < 10 ? 1 : 0)} MW` : ''].filter(Boolean).join(' · ') }))
+    : k === 'water' ? ((NOW_SUPPLY && NOW_SUPPLY.sources) || []).filter(s => s && s.id && ok(s.origin)).map((s, i) => ({ p: [s.origin.lon, s.origin.lat], name: s.origin.name || s.name, kind: 'water', tag: `${i ? 'then' : 'first'} · ${s.kind}` }))
+    : [];
+  const sea = A.m ? all.find(s => s.sensor_id === 'marine-point') : null, C = (c, a = 1) => rgba(c, a);
   const base = await window.groundBase(theme);
+  const fit = () => { const m = NOWMAP.map, b = new maplibregl.LngLatBounds(D.point, D.point);
+    (NOWMAP.pts || []).forEach(q => b.extend(q)); m.fitBounds(b, { padding: 30, duration: 0, maxZoom: (NOWMAP.pts || []).length ? 14 : 11 }); };
   if (!NOWMAP || NOWMAP.theme !== theme || !el.contains(NOWMAP.map.getContainer())) {
-    if (NOWMAP) NOWMAP.map.remove();
+    const was = NOWMAP; if (NOWMAP) NOWMAP.map.remove();
     el.innerHTML = `<div class="aroundmap" style="width:${W}px;min-height:${H}px"></div>`;
     let map; try { map = new maplibregl.Map({ container: el.firstChild, style: base.style, center: D.point, zoom: 11, attributionControl: false,
-      dragRotate: false, pitchWithRotate: false, touchPitch: false, scrollZoom: false, fadeDuration: 0, transformRequest: window.groundRequest }); } catch (e) { NOWMAP = null; return rose(el, { size: W }); }   /* no WebGL: the rose */
+      dragRotate: false, pitchWithRotate: false, touchPitch: false, scrollZoom: false, fadeDuration: 0, transformRequest: window.groundRequest,
+      canvasContextAttributes: { preserveDrawingBuffer: true } }); } catch (e) { NOWMAP = null; return rose(el, { size: W }); }   /* no WebGL: the rose. The buffer is kept for the snapshot */
     map.touchZoomRotate.disableRotation();
-    new ResizeObserver(() => map.resize()).observe(el.firstChild);   /* the frame stretches it to the screen beside it */
-    /* the stations are what this map is for: the base's names step back, and the street names go */
+    /* the frame stretches it to the screen beside it (Energy's long list makes it tall). Drawn inside a map that has
+       grown since it was made, deck.gl put the marks off their places, so a map whose height changed is made again at
+       its new size, a moment after the column settles */
+    let lastH = 0, again;
+    new ResizeObserver(() => { map.resize(); if (!NOWMAP || NOWMAP.map !== map) return;
+      const h = map.getContainer().clientHeight;
+      if (lastH && Math.abs(h - lastH) > 2) { clearTimeout(again); again = setTimeout(() => { if (NOWMAP && NOWMAP.map === map) { NOWMAP.theme = null; aroundMap(el); } }, 150); }
+      lastH = h; fit(); }).observe(el.firstChild);
+    /* the marks are what this map is for: the base's names step back, and the street names go */
     map.on('load', () => { if (map.getLayer('v-place-label')) map.setPaintProperty('v-place-label', 'text-opacity', .5);
       for (const l of ['v-road-label', 'v-poi-label']) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', 'none'); });
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 80, unit: 'metric' }), 'bottom-left');
@@ -501,51 +572,64 @@ async function aroundMap(el) {
       getCursor: ({ isDragging, isHovering }) => isDragging ? 'grabbing' : isHovering ? 'pointer' : 'grab',
       onClick: i => { if (i.object && i.object.sensor_id) location.hash = 'data/' + encodeURIComponent(i.object.sensor_id); } });
     map.addControl(ov);
-    const b = new maplibregl.LngLatBounds(D.point, D.point); out.forEach(s => b.extend(s.p)); if (sea) b.extend([sea.lon, sea.lat]);
-    map.fitBounds(b, { padding: 26, duration: 0, maxZoom: 14 });
-    NOWMAP = { map, ov, theme, geo: [] };
+    NOWMAP = { map, ov, theme, geo: (was && was.geo) || (() => []) };   /* a map made again keeps the cells and rings until its own come */
     /* the rose's rings and the cells, now on the map: the node's own answers (GET /geo/rings, /geo/grid), token-only
        because together they place it. The grid is resolution 7 (about 1.2 km to an edge) over what the map shows;
        the node's own res-8 cell is the one drawn solid. */
-    map.once('idle', async () => {
+    NOWMAP.loadGeo = () => map.once('idle', async () => {
       const ask = q => doorsFetch('/' + q).then(r => r.ok ? r.json() : null).catch(() => null);
       const bx = map.getBounds(), box = [bx.getWest(), bx.getSouth(), bx.getEast(), bx.getNorth()].map(v => v.toFixed(5)).join(',');
-      const [rg, gr] = await Promise.all([ask('geo/rings?km=0.5,2,5,15'), ask(`geo/grid?res=7&bbox=${box}`)]);
+      const [rg, gr] = await Promise.all([ask('geo/rings?km=0.5,2,5,15'), (map.getZoom() >= 8 ? ask(`geo/grid?res=7&bbox=${box}`) : null)]);
       const loopLL = row => { const r = []; for (let i = 1; i < row.length; i += 2) r.push([row[i + 1], row[i]]); r.push(r[0]); return r; };
       const rings = rg ? rg.rings.map(g => ({ km: g.km, path: g.ring.map(([la, ln]) => [ln, la]) })) : [];
       const dash = new deck.PathStyleExtension({ dash: true }), mono = 'JetBrains Mono, monospace', px = { widthUnits: 'pixels', widthMinPixels: 1 };
-      NOWMAP.geo = [
+      /* built anew on each paint: deck.gl never takes a layer back once it has let it go (the snapshot drops the rings) */
+      NOWMAP.geo = bare => [
         ...(gr ? [new deck.PathLayer({ id: 'grid', data: gr.cells_ll.map(loopLL), getPath: d => d, getColor: rgba('--cells', .18), getWidth: 1, ...px })] : []),
         ...(D.ngeo ? [new deck.PolygonLayer({ id: 'cell8', data: [loopLL(D.ngeo.c8.ring)], getPolygon: d => d, getFillColor: rgba('--cells', .14), getLineColor: rgba('--cells'), lineWidthUnits: 'pixels', getLineWidth: 2 })] : []),
-        new deck.PathLayer({ id: 'rings', data: rings, getPath: d => d.path, getColor: rgba('--ink', .45), getWidth: 1, ...px, extensions: [dash], getDashArray: d => d.km < 1 ? [2, 3] : [4, 4] }),
+        ...(bare ? [] : [new deck.PathLayer({ id: 'rings', data: rings, getPath: d => d.path, getColor: rgba('--ink', .45), getWidth: 1, ...px, extensions: [dash], getDashArray: d => d.km < 1 ? [2, 3] : [4, 4] }),
         new deck.TextLayer({ id: 'rings-l', data: rings, characterSet: 'auto', getPosition: d => d.path.reduce((a, q) => q[1] > a[1] ? q : a), getText: d => `${d.km} km`,
           getSize: 10.5, fontFamily: mono, getColor: rgba('--mute'), getTextAnchor: 'middle', getAlignmentBaseline: 'bottom', getPixelOffset: [0, -3],
-          background: true, getBackgroundColor: rgba('--ground', .8), backgroundPadding: [3, 1] }),
+          background: true, getBackgroundColor: rgba('--ground', .8), backgroundPadding: [3, 1] })]),
       ];
       NOWMAP.cells = !!gr; NOWMAP.paint && NOWMAP.paint();
     });
   }
+  const fresh = NOWMAP.issue !== S.issue || !NOWMAP.asked;
+  NOWMAP.issue = S.issue;
+  NOWMAP.pts = [...out.filter(s => s.kind === 'sensor').map(s => s.p), ...works.map(w => w.p), ...(sea ? [[sea.lon, sea.lat]] : [])];
+  fit();
+  if (fresh) { NOWMAP.asked = true; NOWMAP.loadGeo(); }   /* the cells over what the map now shows; too wide a view (Energy) gets none */
   const mono = 'JetBrains Mono, monospace', ink = C('--ink'), ground = C('--ground');
-  NOWMAP.paint = () => NOWMAP.ov.setProps({ layers: [...NOWMAP.geo,
+  const workCol = w => w.kind === 'water' ? C('--d-water') : w.kind === 'substation' ? ink : w.fossil === false ? C('--d-heat') : C('--d-energy');
+  const unit = A.m ? unitOf(M) : '';
+  /* bare: the snapshot leaves the house's dot and the rings out, as a page handed on should (the cells stay) */
+  NOWMAP.paint = (bare) => NOWMAP.ov.setProps({ layers: [...NOWMAP.geo(bare),
     new deck.ScatterplotLayer({ id: 'pub', data: out.filter(s => s.kind === 'sensor'), getPosition: d => d.p, radiusUnits: 'pixels', getRadius: 4.5,
       stroked: true, filled: true, getFillColor: ground, getLineColor: d => d.v == null ? C('--ink', .4) : ink, lineWidthUnits: 'pixels', getLineWidth: 1.5, pickable: true }),
     new deck.TextLayer({ id: 'fac', data: out.filter(s => s.kind === 'facility'), characterSet: 'auto', getPosition: d => d.p, getText: () => '◇', getSize: 15, getColor: ink, pickable: true }),
     new deck.ScatterplotLayer({ id: 'over', data: out.filter(s => line != null && s.v != null && s.v > line), getPosition: d => d.p, radiusUnits: 'pixels', getRadius: 2.5,
       getFillColor: C('--signal-worse'), getPixelOffset: [9, -6] }),
-    new deck.TextLayer({ id: 'pub-v', data: out.filter(s => s.v != null), characterSet: 'auto', getPosition: d => d.p, getText: d => fmt(d.v, 0), getSize: 11.5,
+    new deck.TextLayer({ id: 'pub-v', data: out.filter(s => s.v != null), characterSet: 'auto', getPosition: d => d.p, getText: d => fmt(d.v, k === 'heat' ? 1 : 0), getSize: 11.5,
       fontFamily: mono, getColor: ink, getTextAnchor: 'start', getAlignmentBaseline: 'center', getPixelOffset: [8, 0],
-      background: true, getBackgroundColor: C('--ground', .78), backgroundPadding: [2, 0],
-      fontWeight: 600 }),
+      background: true, getBackgroundColor: C('--ground', .78), backgroundPadding: [2, 0], fontWeight: 600 }),
+    new deck.ScatterplotLayer({ id: 'works', data: works, getPosition: d => d.p, radiusUnits: 'pixels', getRadius: d => d.kind === 'substation' ? 4.5 : 6,
+      getFillColor: workCol, stroked: true, getLineColor: ground, lineWidthUnits: 'pixels', getLineWidth: 1.5 }),
+    new deck.TextLayer({ id: 'works-l', data: works, characterSet: 'auto', getPosition: d => d.p, getText: d => `${d.name}\n${d.tag}`, getSize: 10.5, fontFamily: mono,
+      getColor: ink, getTextAnchor: 'start', getAlignmentBaseline: 'center', getPixelOffset: [10, 0], background: true, getBackgroundColor: C('--ground', .8), backgroundPadding: [3, 1] }),
     ...(sea ? [new deck.TextLayer({ id: 'sea', data: [sea], characterSet: 'auto', getPosition: d => [d.lon, d.lat], getText: () => '□ sea model', getSize: 11, fontFamily: mono, getColor: C('--mute'), getTextAnchor: 'start' })] : []),
-    new deck.ScatterplotLayer({ id: 'house', data: [{ p: D.point }], getPosition: d => d.p, radiusUnits: 'pixels', getRadius: 6.5, getFillColor: ink, stroked: true, getLineColor: ground, lineWidthUnits: 'pixels', getLineWidth: 2 }),
+    ...(bare ? [] : [new deck.ScatterplotLayer({ id: 'house', data: [{ p: D.point }], getPosition: d => d.p, radiusUnits: 'pixels', getRadius: 6.5, getFillColor: ink, stroked: true, getLineColor: ground, lineWidthUnits: 'pixels', getLineWidth: 2 }),
     new deck.TextLayer({ id: 'house-l', data: [{ p: D.point }], characterSet: 'auto', getPosition: d => d.p, getPixelOffset: [0, 17], getTextAnchor: 'middle', getSize: 11, fontFamily: mono, getColor: ink,
       background: true, getBackgroundColor: C('--ground', .92), backgroundPadding: [3, 1],
-      getText: () => `this house · ${house.length} sensor${house.length === 1 ? '' : 's'}${hv.length ? ` · ${fmt(d3.min(hv), 0)}–${fmt(d3.max(hv), 0)} ${unitOf(M)}` : ''}` }),
+      getText: () => A.m ? `this place · ${house.length} sensor${house.length === 1 ? '' : 's'}${hv.length ? ` · ${fmt(d3.min(hv), k === 'heat' ? 1 : 0)}–${fmt(d3.max(hv), k === 'heat' ? 1 : 0)} ${unit}` : ''}` : 'this place' })]),
   ] });
   NOWMAP.paint();
   /* one line (Tomas, 15 Oct): what is drawn and what a press does; faint is a station not heard in 15 minutes */
-  $('#rosecap').innerHTML = `${said(labelOf(M))} now at ${out.filter(s => s.v != null).length} public stations and ${house.length} in this house; press one to open it in Data.`
-    + (base.street ? ' <span class="x">Map: OpenStreetMap contributors · Protomaps.</span>' : ` <span class="x">Rings and cells: ${UNLOCK_AT}.</span>`);
+  const credit = base.street ? ' <span class="x">Map: OpenStreetMap contributors · Protomaps.</span>' : ` <span class="x">Rings and cells: ${UNLOCK_AT}.</span>`;
+  NOWMAP.credit = base.street ? 'Map: OpenStreetMap contributors · Protomaps' : '';
+  $('#rosecap').innerHTML = (A.m ? `${said(labelOf(M).replace(/^./, c => c.toUpperCase()))} now at ${out.filter(s => s.v != null).length} public stations and ${house.length} in this place; press one to open it in Data.`
+    : k === 'energy' ? (works.length ? `The substation and the plants the energy pack reads, coloured fossil or not.` : E && (E.sources || []).length ? `The grid's works are placed only on a screen with the node's token; Now lists them with their distance.` : `No grid the energy pack knows yet.`)
+    : works.length ? `The works of each water source the keeper has stated, from the public map.` : `No source of water with a place on the map yet.`) + credit;
 }
 
 /* Who reads around this house, now — a stack: one quantity at many distances, on one scale. True bearings; distance on
@@ -597,6 +681,86 @@ document.addEventListener('keydown', ev => {
 });
 $('#back').onclick = () => { S.i = D.now; drawNow(); };
 
+/* SNAPSHOT (Tomas, 29 Nov): Now as one picture to hand on, a 1080 × 1350 JPG in the screen's own register. The issue on
+   screen with its sentence and its day (Energy its mix, Water its sources), the map as it stands, the rows of Around
+   this place, the date and the map's credit. Not the PDF report and not the sensor report: a picture of this screen.
+   The map leaves out the house's dot and the rings, which together place the node; the cells stay. */
+async function nowSnapshot() {
+  const b = $('#snap'); b.disabled = true;
+  try {
+    await Promise.allSettled([document.fonts.load('800 64px "Figtree"'), document.fonts.load('600 28px "JetBrains Mono"')]);
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
+    const g = c.getContext('2d'), V = n => cssv(n), X = 64, WD = 952, mono = '"JetBrains Mono", monospace', body = '"Figtree", sans-serif';
+    const ink = V('--ink'), mute = V('--mute'), hair = V('--hair') || mute, red = V('--signal-worse') || '#E62038';
+    g.fillStyle = V('--ground') || '#111'; g.fillRect(0, 0, 1080, 1350);
+    const k = S.issue, it = D.issues[k] || {}, at = D.buckets[S.i];
+    /* the head: the node, its kind, the hour on screen */
+    g.fillStyle = mute; g.font = `600 26px ${mono}`;
+    g.fillText(fitLines(g, [D.node.name, D.health.kind && `${D.health.kind} node`, `${dLabel(dayOf(at))} ${hhmm(at)}`].filter(Boolean).join(' · ').toUpperCase(), WD, 1)[0], X, 96);
+    /* the sentence, as the screen says it */
+    const sx = $('#sentence .said') ? $('#sentence .said').cloneNode(true) : null; if (sx) sx.querySelectorAll('.ntag').forEach(n => n.remove());
+    const said = k === 'water' ? ($('#waterp .sent') || {}).textContent || 'Water' : (sx ? sx.textContent : it.name || '');
+    g.fillStyle = ink; g.font = `800 66px ${body}`;
+    const tl = fitLines(g, said.trim(), WD, 3); tl.forEach((l, i) => g.fillText(l, X, 196 + i * 74));
+    let y = 196 + (tl.length - 1) * 74 + 40;
+    const tag = k === 'water' || k === 'energy' ? '' : (($('#sentence .ntag') || {}).textContent || '');
+    if (tag) { g.fillStyle = mute; g.font = `400 30px ${body}`; fitLines(g, tag, WD, 2).forEach((l, i) => g.fillText(l, X, y + i * 38)); y += 38 * Math.min(2, fitLines(g, tag, WD, 2).length); }
+    /* the figure, 220 px high */
+    const fy = y + 20, FH = 220, col = `--d-${{ air: 'air', heat: 'heat', water: 'water', energy: 'energy' }[k] || 'air'}`;
+    g.strokeStyle = hair; g.lineWidth = 2; g.beginPath(); g.moveTo(X, fy); g.lineTo(X + WD, fy); g.stroke();
+    if (k === 'energy') {
+      const E = D.energy || ENERGY || {}, bar = (E.bar || []).filter(q => (q.share != null && q.share > 0) || q.hatched);
+      const sh = E.share || {}, big = sh.value != null ? `${Math.round(sh.value * 100)}%` : sh.low != null && sh.high != null ? `${Math.round(sh.low * 100)}–${Math.round(sh.high * 100)}%` : '';
+      g.fillStyle = V('--d-energy'); g.font = `600 92px ${mono}`; g.fillText(big, X, fy + 100);
+      g.fillStyle = mute; g.font = `500 26px ${mono}`; g.fillText('of the grid’s electricity from fossil fuels', X, fy + 140);
+      const tot = bar.reduce((a, q) => a + (q.share != null ? Math.max(.01, q.share) : .12), 0); let bx = X;
+      bar.forEach(q => { const w = WD * (q.share != null ? Math.max(.01, q.share) : .12) / tot; g.fillStyle = V(q.tone === 'sky' ? '--d-water' : q.fossil === false || q.tone === 'sun' ? '--d-heat' : '--d-energy');
+        g.globalAlpha = q.hatched ? .45 : 1; g.fillRect(bx, fy + 164, w - 3, 34); g.globalAlpha = 1; bx += w; });
+      g.fillStyle = mute; g.font = `400 22px ${mono}`;
+      g.fillText(fitLines(g, bar.map(q => `${q.label} ${q.share != null ? Math.round(q.share * 100) + '%' : '?'}`).join(' · '), WD, 1)[0], X, fy + 224);
+    } else if (k === 'water') {
+      const src = ((NOW_SUPPLY && NOW_SUPPLY.sources) || []).filter(q => q && q.id).slice(0, 4);
+      src.forEach((q, i) => { const Y = fy + 56 + i * 50; g.fillStyle = V('--d-water'); g.fillRect(X, Y - 18, 16, 16);
+        g.fillStyle = ink; g.font = `600 32px ${body}`; g.fillText(fitLines(g, q.name, 520, 1)[0], X + 32, Y);
+        g.fillStyle = mute; g.font = `500 24px ${mono}`; g.textAlign = 'right'; g.fillText([q.kind, q.holds, q.origin && q.origin.km != null ? `${Math.max(1, Math.round(+q.origin.km))} km` : ''].filter(Boolean).join(' · '), X + WD, Y); g.textAlign = 'left'; });
+    } else {
+      /* the day on screen, hour by hour at the issue's own distance, against its line */
+      const hd = it.hero_distance || 'region', sd = (it.series || {})[hd] || [], day = dayOf(at);
+      const vs = d3.range(24).map(h => { const j = D.at[day + '|' + h]; return j == null ? null : sd[j]; }), ln = it.line;
+      const top = Math.max(ln != null ? ln * 1.3 : 0, d3.max(vs.filter(v => v != null)) || 1), base0 = fy + FH - 30, ys = v => base0 - (FH - 60) * v / top, bw = WD / 24;
+      vs.forEach((v, h) => { if (v == null) return; g.fillStyle = ln != null && v > ln ? red : V(col); g.fillRect(X + h * bw + 2, ys(v), bw - 4, base0 - ys(v)); });
+      if (ln != null) { g.strokeStyle = red; g.lineWidth = 3; g.setLineDash([10, 8]); g.beginPath(); g.moveTo(X, ys(ln)); g.lineTo(X + WD, ys(ln)); g.stroke(); g.setLineDash([]);
+        g.fillStyle = red; g.font = `600 22px ${mono}`; g.fillText(`${it.line_source === 'who' ? 'WHO ' : 'line '}${fmt(ln, it.dp)} ${it.unit || ''}`, X + 6, ys(ln) - 10); }
+      const nh = hourOf(at); g.strokeStyle = ink; g.lineWidth = 2; g.beginPath(); g.moveTo(X + (nh + .5) * bw, fy + 24); g.lineTo(X + (nh + .5) * bw, base0); g.stroke();
+      g.fillStyle = mute; g.font = `500 22px ${mono}`; [0, 6, 12, 18].forEach(h => g.fillText(String(h).padStart(2, '0'), X + h * bw + 2, base0 + 28));
+    }
+    /* the map as it stands, square, and the rows beside it */
+    const my = Math.max(fy + FH + 40, 700), MS = 1350 - my - 130;
+    if (NOWMAP && NOWMAP.map) {
+      const m = NOWMAP.map; NOWMAP.paint(true);
+      await new Promise(r => { m.once('idle', r); m.triggerRepaint(); setTimeout(r, 4000); });
+      const cv = m.getCanvas(), s0 = Math.min(cv.width, cv.height);
+      g.drawImage(cv, (cv.width - s0) / 2, (cv.height - s0) / 2, s0, s0, X, my, MS, MS);
+      NOWMAP.paint();
+      g.strokeStyle = hair; g.lineWidth = 2; g.strokeRect(X, my, MS, MS);
+    }
+    const rx = X + MS + 36, rw = X + WD - rx, rows = [...document.querySelectorAll('#rows .row')];
+    g.fillStyle = mute; g.font = `600 22px ${mono}`; g.fillText('AROUND THIS PLACE', rx, my + 18);
+    const pitch = Math.min(118, (MS - 40) / Math.max(1, rows.length));
+    rows.forEach((r, i) => { const Y = my + 64 + i * pitch, on = r.dataset.k === k, q = sel => ((r.querySelector(sel) || {}).textContent || '').trim();
+      g.fillStyle = V(`--d-${{ air: 'air', heat: 'heat', water: 'water', energy: 'energy' }[r.dataset.k] || 'air'}`); g.fillRect(rx, Y - 30, on ? 8 : 4, pitch - 22);
+      g.fillStyle = ink; g.font = `${on ? 800 : 600} 32px ${body}`; g.fillText(q('.n'), rx + 22, Y);
+      g.font = `600 30px ${mono}`; g.textAlign = 'right'; g.fillText(fitLines(g, q('.v'), rw / 2, 1)[0], rx + rw, Y); g.textAlign = 'left';
+      g.fillStyle = mute; g.font = `500 20px ${mono}`; g.fillText(fitLines(g, q('.state').toUpperCase(), rw - 22, 1)[0], rx + 22, Y + 30); });
+    /* the foot: whose picture, and the map's credit */
+    g.fillStyle = mute; g.font = `400 22px ${body}`; if (NOWMAP && NOWMAP.credit) g.fillText(NOWMAP.credit, X, 1350 - 96);
+    g.fillStyle = ink; g.font = `700 28px ${body}`; g.fillText(`${D.node.name} · PLANETAI · Fab City`, X, 1350 - 56);
+    const name = `${slug(D.node.name) || 'node'}-now-${k}-${dayOf(at)}.jpg`;
+    await new Promise(r => c.toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); r(); }, 'image/jpeg', 0.92));
+  } finally { b.disabled = false; }
+}
+$('#snap').onclick = () => nowSnapshot().catch(() => {});
+
 /* NOW · NEXT DAYS (docs/SPEC_next_days.md §5). GET /forecast?hours=72 (forecast-v0, packs/forecast/days.py) drawn as
    a row card per thing, in the order of Now's rows (air, heat), then wind and rain, the sea, then the packs' lines;
    three columns, the rest of today, tomorrow and the day after. A cell is the day's number with its comparison, the
@@ -608,7 +772,7 @@ const NX = {
     over: 'over', near: 'near', under: 'under', hover: '{h} h over {line}', peak: 'peak {v} at {t}', cells: 'over in {n} of {m} cells',
     gusts: 'gusts {v} km/h', rain: '{v} mm, most {t}', dry: 'no rain', waves: 'waves {v} m',
     issued: '{s}, issued {t}', fetched: '{s}, fetched {t}', ncells: '{n} cells', far: '{km} km from this node', absent: '{s}: nothing fetched yet',
-    models: 'These come from models. The node does not forecast, and nothing here sends a message.',
+    models: 'These come from models, and nothing here sends a message.',
     optin: 'Air, the sea and more hours come from Open-Meteo, which is off on this node. Turn it on in {setup}.',
     none: 'No forecast source answers for this place. Turn one on in {setup}.',
     waiting: 'No forecast has arrived on this node yet.', off: 'The forecast pack is off on this node. Turn it on in {setup}.',
@@ -617,7 +781,7 @@ const NX = {
     over: 'sobre', near: 'cerca', under: 'bajo', hover: '{h} h sobre {line}', peak: 'pico {v} a las {t}', cells: 'sobre la línea en {n} de {m} celdas',
     gusts: 'rachas {v} km/h', rain: '{v} mm, sobre todo {t}', dry: 'sin lluvia', waves: 'olas {v} m',
     issued: '{s}, emitido {t}', fetched: '{s}, descargado {t}', ncells: '{n} celdas', far: 'a {km} km de este nodo', absent: '{s}: nada descargado todavía',
-    models: 'Esto viene de modelos. El nodo no pronostica, y nada de aquí envía un mensaje.',
+    models: 'Esto viene de modelos, y nada de aquí envía un mensaje.',
     optin: 'El aire, el mar y más horas vienen de Open-Meteo, que está apagado en este nodo. Actívalo en {setup}.',
     none: 'Ninguna fuente de pronóstico responde para este lugar. Activa una en {setup}.',
     waiting: 'Todavía no ha llegado ningún pronóstico a este nodo.', off: 'El pack forecast está apagado en este nodo. Actívalo en {setup}.',
@@ -626,7 +790,7 @@ const NX = {
     over: 'di atas', near: 'dekat', under: 'di bawah', hover: '{h} jam di atas {line}', peak: 'puncak {v} pukul {t}', cells: 'di atas garis di {n} dari {m} sel',
     gusts: 'hembusan {v} km/h', rain: '{v} mm, terbanyak {t}', dry: 'tidak hujan', waves: 'ombak {v} m',
     issued: '{s}, terbit {t}', fetched: '{s}, diambil {t}', ncells: '{n} sel', far: '{km} km dari node ini', absent: '{s}: belum ada yang diambil',
-    models: 'Ini berasal dari model. Node tidak membuat prakiraan, dan tidak ada yang di sini mengirim pesan.',
+    models: 'Ini berasal dari model, dan tidak ada yang di sini mengirim pesan.',
     optin: 'Udara, laut, dan lebih banyak jam berasal dari Open-Meteo, yang mati di node ini. Nyalakan di {setup}.',
     none: 'Tidak ada sumber prakiraan yang menjawab untuk tempat ini. Nyalakan satu di {setup}.',
     waiting: 'Belum ada prakiraan yang sampai di node ini.', off: 'Pack forecast mati di node ini. Nyalakan di {setup}.',

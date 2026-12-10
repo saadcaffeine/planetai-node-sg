@@ -1,5 +1,5 @@
 # Command line
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 `planetai` is how the person who keeps a node looks after it from the machine it runs on: install it, check
 it is alive, record what somebody did about an alert, change a setting, update it and keep its data safe.
@@ -12,7 +12,7 @@ has (Apple's 3.9 on a Mac, standard library only). `planetai` on its own prints 
 does not know gets "there is no `planetai <word>` in this node", the node's version, and the advice to run
 `planetai update`, because new commands arrive with releases.
 
-> **Gap in v0.92.0.** The list `planetai` prints leaves out four commands that exist: `preflight`, `sources`,
+> **Gap in v0.93.0.** The list `planetai` prints leaves out four commands that exist: `preflight`, `sources`,
 > `config unset` and `agent local pull`. The tables below are complete.
 
 Only three things ask for `sudo`: `mesh` (to install and join Tailscale), `agent local` on a machine with
@@ -24,7 +24,7 @@ Docker. The installer says what each `sudo` is for before it asks.
 | command | what it does |
 |---|---|
 | `planetai preflight [--json]` | Checks whether this machine can run a node. Installs nothing. Exit `0` go, `1` something you can fix (each ✗ says how), `2` no container runtime can run on this OS version. |
-| `planetai setup` | Runs the preflight, asks four questions (name, place, what the node is for, a Smart Citizen kit or none) and installs, with the city's [preset](configuration.md#presets) for a place in Bali, Barcelona, Boston or Santiago. Where a node exists it offers update, reconfigure, nothing or remove, and after an unfinished install it offers to carry on. |
+| `planetai setup` | Runs the preflight, asks four questions (name, place, what the node is for, a Smart Citizen kit or none) and installs, with the city's [preset](configuration.md#presets) for a place in Bali, Barcelona, Boston or Santiago. Last, it asks whether other PLANETAI nodes may see this one: yes runs `planetai reticulum` and turns presence on, no is the default and asks nothing more. Where a node exists it offers update, reconfigure, nothing or remove, and after an unfinished install it offers to carry on. |
 | `planetai setup --answers node.json` | The same install with no terminal, from a JSON file: `{"name": "my-node", "place": "Palma de Mallorca", "kind": "home", "sensor": {}}`. `lat` and `lon` can replace `place`; `sensor` is `{}` or one of `{"sc": "19880"}`, `{"sc_user": "you"}`, `{"airgradient": "host"}`, `{"purpleair": "ip"}`. See [Install](install.md). |
 | `planetai geocode <place>` | What the setup wizard would find for a place name, without installing anything. |
 | `planetai version` (`-v`, `--version`) | The version, the node's name and city, and the key it takes updates from: `updates signed by  fabcity  <fingerprint>`. |
@@ -43,7 +43,7 @@ The doctor checks that Docker runs, the containers are up, the database answers,
 can log in to the database, the coordinates are set, `.env` has no space after an `=`, `.env` holds the node's key, the backup folder is mounted,
 the captures folder is writable, the crontab line that lets Install on Set up › Packs reach the node is there, a nightly
 backup is scheduled and more than 1 GB is free. With the `mqtt` profile
-it checks the broker and that mesh packets arrive; with `reticulum`, the bridge. A few rows state a fact rather than
+it checks the broker and that mesh packets arrive; with `reticulum`, the bridge, and a node with presence on fails the hub line when it dials no hub (run `planetai reticulum`). A few rows state a fact rather than
 pass or fail:
 
 | row | what it says | when it is not green |
@@ -115,6 +115,8 @@ file, `snapshot-<node>-<YYYY-MM-DDTHHMM>.json` by default, holds no raw readings
 | `planetai config set KEY VALUE` | A runtime or pack key goes to the database and is live within 20 seconds. A bootstrap key goes to `.env`, and the command offers the restart. |
 | `planetai config unset KEY` | Removes the database value, so the key goes back to `.env` or the built-in default. |
 | `planetai config edit` | Opens `.env` in `$EDITOR` (nano by default), then offers a restart. |
+| `planetai role` | Prints `private` or `community`. |
+| `planetai role private\|community [--yes]` | Changes the role. Without a terminal it refuses unless `--yes` is given. It says what moves, counts the indoor sensors the node holds, takes a backup, writes `NODE_KIND` and restarts the app, and the agent when it is on, then offers the role's starting settings (`presets/roles/<role>.env`). `--yes` answers both questions, in a terminal too. The starting settings overwrite a value that came from `.env`, `ALERT_ENGINE` among them; after a role change a value changed in Set up takes the role's too, while `planetai setup` leaves those alone. Packs are added to the list, nothing is removed. Readings and alerts stay as they are, and settings do until you apply the starting ones. |
 | `planetai report every N` | Hours between reports (`REPORT_EVERY`): 3, 4, 6, 8, 12 or 24. |
 | `planetai report at H` | The local hour the report rhythm counts from (`REPORT_ANCHOR`), 0 to 23. |
 | `planetai report level act\|warn\|info` | What interrupts you between reports (`ALERT_LEVEL`). |
@@ -152,8 +154,9 @@ Where the data lives, and why never on a network mount: [Storage](storage.md).
 | `planetai telegram` | Checks the bot token, waits up to two minutes for your first message to learn the chat id, saves both, sends a hello and restarts the app. | no |
 | `planetai homeassistant` (`ha`) | Starts the broker if there is none, sets `HA_DISCOVERY=1`, and prints what to enter in Home Assistant's MQTT integration. On a node that lists its packs in `PACKS_ENABLED`, add `home-assistant` there too. | no |
 | `planetai mesh [up\|status\|down]` | Installs Tailscale and joins your tailnet under the node's name, then prints how to reach it. `TS_AUTHKEY` in the environment joins without a browser. Records `MESH_NAME`. | yes |
-| `planetai reticulum` | Downloads the LXMF bridge from fabcity/planetai-reticulum at the commit `RETICULUM_REF` pins, builds it, starts it (profile `reticulum`), and prints the node's address and how to reach it from Sideband. | no |
-| `planetai hello [--remove]` | Lists this node on every node's map. It shows the entry a stranger would see (name, its ID, the centre of its cell, the place, who runs it, an optional contact) and opens the pull request to `registry.json` with `gh`, or prints the entry and the edit link. It first brings your fork's `main` up to fabcity's with `gh repo sync`, so an old fork does not undo other entries, and stops with that command to run if your `main` has commits of its own. A node already listed sends `registry: update <name>`. Once merged, nodes see it within the hour. `--remove` takes the node off. | no |
+| `planetai reticulum` | Downloads the LXMF bridge from fabcity/planetai-reticulum at the commit `RETICULUM_REF` pins, builds it, starts it (profile `reticulum`), gives it the node's `ACT_TOKEN` (making one if there is none), and prints the node's address and how to reach it from Sideband. It asks `Let other PLANETAI nodes see this node?`, last time's answer the default: yes dials the Fab City hub and turns presence on, no does neither, and with no terminal it changes nothing. | no |
+| `planetai hello [--remove]` | Lists this node on every node's map. It shows the entry a stranger would see (name, its ID, the centre of its cell, the place, who runs it, an optional contact). With this node's Reticulum bridge running, a yes sends the entry as a message to the programme's inbox, the address `registry.json` names, and prints what the inbox answered: no GitHub account is needed, and a person reads it before it is listed. With no terminal it sends nothing. Without the bridge it opens the pull request to `registry.json` with `gh`, or prints the entry and the edit link. It first brings your fork's `main` up to fabcity's with `gh repo sync`, so an old fork does not undo other entries, and stops with that command to run if your `main` has commits of its own. A node already listed sends `registry: update <name>`. Once merged, nodes see it within the hour. `--remove` takes the node off, with `gh`. | no |
+| `planetai hello --inbox` | On the node whose bridge is the programme's inbox: lists the hellos that arrived over Reticulum, newest first, each marked not listed, listed as this, or listed and changed, and opens the pull request for the one you pick, with your own `gh`. The merge is the approval. | no |
 | `planetai children [forget <name>]` | On a parent, the nodes pushing to it, each with its ID or `unsigned`, and when it was first and last seen. Each name is pinned to the key it first signed with. `forget <name>` drops one pin, after that child lost its key; its readings stay and its next push is pinned again. | no |
 
 See [Channels](channels.md) and [Federation](federation.md).
@@ -162,14 +165,14 @@ See [Channels](channels.md) and [Federation](federation.md).
 
 | command | what it does |
 |---|---|
-| `planetai meshtastic` | Starts the MQTT broker (profile `mqtt`), writes its password, prints the gateway radio's settings for your region, and waits up to three minutes for the first packet. |
+| `planetai meshtastic` | Starts the MQTT broker (profile `mqtt`), writes its password, prints your region's settings for a gateway radio on WiFi, and waits up to three minutes for the first packet. With `--broker` it starts the broker and stops there: step 2 of `planetai radio`, for a gateway on the node's USB. |
 | `planetai broker` | Starts the same broker and prints what to type into a Smart Citizen Kit's shell or a DIY node's setup portal so it publishes here. Waits up to three minutes for the first message. |
 | `planetai radio` | On its own, a guide: each step ticked or not, the radios on USB now, and the next command. |
 | `planetai radio init [--region R] [--slot N] [--preset P] [--force]` | Writes the fleet file `config/radio/fleet.yaml`: two channel keys, the region from `NODE_CITY` and, in Bali, a frequency slot pinned inside Indonesia's 920 to 923 MHz. A city with no known region is refused until you pass `--region`. `--force` makes new keys, so every radio must be provisioned again. |
 | `planetai radio render <role> "<name>" <SHORT>` | Prints the settings `provision` would apply. |
 | `planetai radio provision <role> "<name>" <SHORT> --port P [--wifi SSID:PSK] [--mqtt ADDR USER PASS] [--fixed LAT,LON]` | Applies a role (`sensor`, `relay`, `shelf`, `gateway-wifi`, `gateway-host`) one settings section at a time, reboots the radio and reads it back over a new connection; the exit is non-zero if anything differs. `--fixed` pins a radio with no GPS, south latitudes as written (`--fixed -8.8,115.1`). |
 | `planetai radio url [--json]` | How to put a phone on the mesh: the channel link, and a QR when `qrencode` is installed. |
-| `planetai radio gateway --port P [--broker HOST:PORT] [--install] [--once]` | Makes a radio on this machine's USB the node's gateway. `--install` keeps it running as a service. |
+| `planetai radio gateway --port P [--broker HOST:PORT] [--install] [--once]` | Makes a radio on this machine's USB the node's gateway. `--install` keeps it running as a service, and `planetai update` restarts it. |
 | `planetai radio federate [--write]` | Prints, and with `--write` installs, the broker's bridges to the nodes in `RADIO_PEERS`. Only `fabcity/` topics cross. |
 | `planetai radio list [--port P]` | The fleet file and, with a port, what that radio sees. |
 | `planetai radio doctor [--port P]` | The usual reasons nothing arrives, checked one by one. |
@@ -186,21 +189,24 @@ there; it prints the exact line for your Python when they are missing. See [Radi
 | `planetai packs add <owner>/<repo>[/<folder>][@<ref>]` | The same for any pack on GitHub, pinned to the commit the ref names. Refuses an id a core pack already has. |
 | `planetai packs install` | Adds every pack's missing `env:` keys to `.env` under a dated marker, records their `pip:` lists and rebuilds the image once. |
 | `planetai packs cron` | Adds the crontab line that checks every minute for an Install pressed on Set up › Packs and runs `planetai packs pending`, which fetches that commit of a listed wild pack and installs it. The installer and `planetai update` add it too. Only the admin token on the page can ask. |
+| `planetai models` | The forecast models `predict` can run, with size, licence, whether their weights are on this machine, and which one `PREDICT_MODEL` names. |
+| `planetai models pull <name>` | Says the size of the weights and that the models image, with PyTorch and several times larger, is built first, and asks (`--yes` skips it). Then it builds the image, downloads that model once and checks it, sets `PREDICT_MODEL`, adds `predict` to a pack list that names packs, starts the container and restarts the node. A failed step leaves `.env` as it was. `predict` starts at the node's next poll. |
+| `planetai models rm <name>` | Deletes that model's weights. If it was the one running, `PREDICT_MODEL` is blanked, `models` leaves `COMPOSE_PROFILES` and the container stops; the forecasts already written stay. |
 | `planetai run` | Lists every pack script with its first line. |
 | `planetai run <pack> <script> [args]` | Runs it inside the app container, with `PACK_OUT=/app/out` and the pack keys saved from Set up in its environment. |
 | `planetai sources [--all] [--pillar P] [--scale S] [--cell 'Pillar\|Scale'] [--json]` | What the source registry lists for this place: entries relevant to `NODE_CITY` or `global`, or all of them with `--all`. Reads the node, or `data/sources/index.json` when the node is down. |
 
 Each line is a slug, status, licence, the pilots it matters to, and the code that reads it (`core:ckan`, `pack:coast`,
 or blank when nothing on this node does). The counts below the list cover the whole registry, or one cell with
-`--cell`. With the snapshot v0.92.0 carries (`awesome-fabcity-data` at `d106bb8`, 296 entries, synced 2026-11-19):
+`--cell`. With the snapshot v0.93.0 carries (`awesome-fabcity-data` at `aae7fd7`, 304 entries, synced 2026-11-29):
 
 ```
-  across 19 cells: capable 12 / reviewed 17 / candidate 63
+  across 19 cells: capable 12 / reviewed 17 / candidate 66
   capable = live with an adapter. reviewed = live, backed by an adapter or a usable review. candidate = verified, unread.
 ```
 
 `--cell 'Governance|City' --all` lists 32 entries, `capable 4 / reviewed 4 / candidate 0`. With `--all` a last line
-names what no count includes: `8 deprecated, 1 paywalled, 3 planned, 4 stale`. The same list is `GET /sources`; see
+names what no count includes: `counted nowhere: 8 deprecated, 1 paywalled, 3 planned, 4 stale`. The same list is `GET /sources`; see
 [The source registry](sources.md) and [Packs](packs.md).
 
 ## Agents

@@ -89,7 +89,7 @@ print("doors: the walk is the phone page's middle; it loads when reached and nam
 # it says relative to the node for a token, or a phone could find the house asking res 15 cell by cell
 assert "/geo/cell" in main._SHARE_OPEN[0] and "/ground/" in main._SHARE_OPEN[1] and "/geo/cell" not in main._SHARE_OFF[0]
 from types import SimpleNamespace  # noqa: E402
-os.environ.setdefault("NODE_LAT", "-8.819"); os.environ.setdefault("NODE_LON", "115.164")
+os.environ.setdefault("NODE_LAT", "-8.818"); os.environ.setdefault("NODE_LON", "115.171")
 _rq = lambda t: SimpleNamespace(state=SimpleNamespace(share_trusted=t))  # noqa: E731
 _kw = dict(id=None, lat=-8.8, lon=115.17, res=14, children=15, polar=True)
 _open, _mine = main.geo.geo_cell(_rq(False), **_kw), main.geo.geo_cell(_rq(True), **_kw)
@@ -171,7 +171,7 @@ print("doors: the issues and the events are the node's own words, renamed and ne
 assert r["raw"] == {"b": 24, "ids": 21} and r["lockedRaw"] is None
 assert r["fullNotes"] is True and r["lockedNotes"] is False and r["lockedActions"] > 0 and not r["lockedNote"], \
     "without the token the ledger comes from /issues' asks: stages and actors, never the notes"
-assert r["stats"] == 18 and r["point"] == [115.164, -8.819], "the point is /health's, rounded as it gives it"
+assert r["stats"] == 18 and r["point"] == [115.165, -8.815], "the point is /health's, rounded as it gives it"
 print("doors: without the token the hourly table is absent and the ledger carries no notes")
 
 # the flow: counts from the hourly table, alerts and answers in its window (matched flow.json exactly on 7 Oct)
@@ -584,7 +584,7 @@ const out = {};
 for (const [name, path] of Object.entries(JSON.parse(process.argv[1]))) {
   const F = JSON.parse(fs.readFileSync(path, 'utf8')), els = {}, D = L.buildD({ ...F, days: F.issues_days }, 'en');
   D.now = D.buckets.length - 1;
-  const ctx = { D, S: { issue: null, i: D.now }, doorsLocal: L.doorsLocal, WORDS: L.WORDS, stateWord: L.stateWord, kindWord: L.kindWord, VIEWS: {}, $: q => (els[q] ||= {}), document: { querySelectorAll: () => [] } };
+  const ctx = { D, notHouse: () => false, S: { issue: null, i: D.now }, doorsLocal: L.doorsLocal, WORDS: L.WORDS, stateWord: L.stateWord, kindWord: L.kindWord, VIEWS: {}, $: q => (els[q] ||= q === '.nstrip' ? { style: {} } : {}), document: { querySelectorAll: () => [] } };
   vm.createContext(ctx);
   vm.runInContext(['esc', 'loc', 'dayOf', 'fmt', 'said', 'num', 'unitOf', 'labelOf', 'NODE', 'sign', 'PROV', 'prov', 'ISSUES_DRAWN'].map(pick).join('\n') + '\n'
     + 'let NOWL = null;\n' + (now.includes('function usualLine') ? fn(now, 'usualLine') : '') + fn(now, 'rows')
@@ -652,8 +652,19 @@ _css = (STATIC / "doors.html").read_text()
 assert '"kick kick" "l r" "td td" "rm rm" "l2 l2"' in _css and '"kick" "l" "r" "td" "rm" "l2"' in _css and 'rcol2' not in _css and '.nstrip{grid-area:td' in _css and '.nrem{grid-area:rm' in _css, "What to do and Did it work span both columns, under the top row"
 # What to do is one line until its button opens it (Tomas, 9 Nov: "just one line collapsed")
 assert '.nstrip:not(.open) :is(#decide .dm,#decide .ans,#decide .nk,#asks,#ndecl-decide){display:none!important}' in _css, "the folded strip hides the answers and the asks"
-assert "function decision() { decideLine(); stripFold(); }" in _nowjs and "stripFold();\n}" in _nowjs and "`Options to act · ${n} ↓`" in _nowjs and "NFOLD_OPEN = !NFOLD_OPEN; stripFold();" in _nowjs, "the strip folds after every redraw of What to do and the asks"
-assert '.nstrip .decide{display:contents}' in _css and 'new ResizeObserver(() => map.resize())' in _nowjs, "the strip is one band; the map takes the frame's height"
+assert "return; decideLine(); stripFold(); }" in _nowjs and "stripFold();\n}" in _nowjs and "`Options to act · ${n} ↓`" in _nowjs and "NFOLD_OPEN = !NFOLD_OPEN; stripFold();" in _nowjs, "the strip folds after every redraw of What to do and the asks"
+assert '.nstrip .decide{display:contents}' in _css and 'new ResizeObserver(() => { map.resize();' in _nowjs, "the strip is one band; the map takes the frame's height"
+# Around this place (Tomas, 29 Nov): every row switches Now in place, Water too; the map follows the row pressed and is
+# made again when its height changes (deck.gl drew off its places in a map that had grown); Snapshot saves Now as a JPG
+# whose map leaves out the house's dot and the rings
+assert '<button class="row" data-k="water"' in _nowjs and 'href="#place"><span><span class="n">Water' not in _nowjs \
+    and "onclick = () => { S.issue = 'water'; drawNow(); aroundMap($('#rose')); }" in _nowjs and 'id="waterp"' in _css, "Water is a row like the others: pressed, Now draws the sources"
+assert all(f"{k}: {{ head: 'The {w} around it'" in _nowjs for k, w in (('air', 'air'), ('heat', 'heat'), ('energy', 'power'), ('water', 'water'))) \
+    and "S.issue = b.dataset.k; drawNow(); aroundMap($('#rose'));" in _nowjs, "the map follows the row pressed, its head says which"
+assert "NOWMAP.theme = null; aroundMap(el)" in _nowjs and 'map.getZoom() >= 8 ?' in _nowjs, "a map that grew is made again; no grid asked over a whole island"
+assert 'id="snap"' in _css and 'c.width = 1080; c.height = 1350' in _nowjs and 'NOWMAP.paint(true)' in _nowjs and "...(bare ? [] : [new deck.ScatterplotLayer({ id: 'house'" in _nowjs \
+    and "'image/jpeg', 0.92" in _nowjs, "Snapshot: one 1080x1350 JPG of Now, the map without the house's dot or the rings"
+print("doors: every row of Around this place switches Now and its map in place; Snapshot saves Now as a JPG, the map without the house's dot")
 # heads name the reader's question, in sentence case; no engine stage shouted on Now
 assert "Around the house</h2>" in _nowh and "`Right now · " in _nowjs and '<h2 class="nh">What to do</h2>' in _nowjs
 assert not re.search(r"observe · |decide · |the node’s own sentence", _nowh + _nowjs), "a capitalised engine stage is back as a head"
@@ -797,9 +808,10 @@ class El {
   get outerHTML() { return `<${this.tagName}${Object.entries(this.a).map(([k, v]) => ` ${k}="${v}"`).join('')}>${this.textContent}${this.kids.map(c => c.outerHTML).join('')}</${this.tagName}>`; }
 }
 const els = {}, ctx = { D: L.buildD({ ...F, days: F.issues_days }, 'en'), d3, document: doc, getComputedStyle: () => ({ color: '#000' }),
-  doorsLocal: L.doorsLocal, VIEWS: {}, $: q => (els[q] ||= {}), out: {} };
+  doorsLocal: L.doorsLocal, DOORS_TOKEN: () => '', VIEWS: {}, $: q => (els[q] ||= {}), out: {},
+  houseless: require('./app/static/doors-wallmap.js').houseless, notHouse: require('./app/static/doors-wallmap.js').notHouse };
 vm.createContext(ctx);
-vm.runInContext(['esc', 'WD', 'loc', 'dayOf', 'dLabel', 'fmt', 'lineLab', 'plain', 'NODE', 'sign', 'PROV', 'prov', 'said', 'num', 'unitOf', 'labelOf',
+vm.runInContext(['esc', 'asHouse', 'WD', 'loc', 'dayOf', 'dLabel', 'fmt', 'lineLab', 'plain', 'NODE', 'sign', 'PROV', 'prov', 'said', 'num', 'unitOf', 'labelOf',
   'ISSUES_DRAWN', 'val'].map(pick).join('\n') + '\n' + fs.readFileSync('./app/static/doors-fig.js', 'utf8') + '\n' + fs.readFileSync('./app/static/doors-data.js', 'utf8')
   + `\nD.dates = [...new Set(D.buckets.map(dayOf))]; D.at = {}; D.buckets.forEach((b, i) => { D.at[dayOf(b) + '|' + hourOf(b)] = i; });
    D.now = D.buckets.length - 1; D.sens = Object.fromEntries(D.sensors.map(s => [s.sensor_id, s]));   /* doors-core.js's boot, line for line */
@@ -878,15 +890,15 @@ assert "@container place (max-width:759px){#mapbar .scales b{display:none}" in _
     and ".mapc .nonode{right:calc(var(--k) + 24px);bottom:56px;pointer-events:none}" in _css and "width:min(300px,calc(100% - 2 * var(--k) - 302px))" in _css, \
     "the screen's controls lay out by its own width: the rungs by number under 760 px, the base and the hour move under 560 px (tests/visual/measure.mjs placescreen proves the boxes)"
 assert "box-shadow:0 0 0 1px #000,0 0 0 5px #1b1b1b,0 0 0 6px #000" in _css and "border-radius:10px" in _css, "the screen sits in its bezel"
-assert re.search(r"\.bench\{display:grid;grid-template-columns:224px minmax\(0,1fr\);", _css) and ".page[data-view=\"place\"]{max-width:1440px}" in _css, \
-    "224 px of cake (216 until the rows' marks became switches, 17 Nov 2026: 'Water samples' was cut), and the screen takes the rest"
+assert re.search(r"\.bench\{display:grid;grid-template-columns:248px minmax\(0,1fr\);", _css) and ".page[data-view=\"place\"]{max-width:1440px}" in _css, \
+    "248 px of cake (216 until the rows' marks became switches, 17 Nov 2026, and 224 until the text grew to 14 px, 28 Nov: both times 'Water samples' was cut), and the screen takes the rest"
 _v2 = _css[:_css.index("#pedges{")]   # the v2 rules; the swatches after them predate it
 _v2 = _v2.replace(_v2[_v2.index(".mapc{--ink"):_v2.index(".mapw{")], "")   # the screen's own values and its bezel
 if ".scr{--ink" in _v2:   # the doors' .scr screens carry the same screen values and bezel
     _i = _v2.index(".scr{--ink"); _v2 = _v2[:_i] + _v2[_v2.index("}", _i) + 1:]
 assert not re.search(r"#[0-9A-Fa-f]{3,6}\b", _v2), "no raw colour outside the screen: the frozen layer's names"
 assert re.search(r"@media \(max-width:760px\)\{[^@]*\.bench\{grid-template-columns:minmax\(0,1fr\)", html), "a phone: one column, the screen first"
-assert ".phour button{width:var(--k);height:var(--k)" in _css and ".pbase button{min-height:var(--k);padding:0 12px" in _css and "min-height:var(--k);padding:0 12px;border:0;border-radius:999px;background:none;color:var(--mute);cursor:pointer;font:400 11px" in _css \
+assert ".phour button{width:var(--k);height:var(--k)" in _css and ".pbase button{min-height:var(--k);padding:0 12px" in _css and "min-height:var(--k);padding:0 12px;border:0;border-radius:999px;background:none;color:var(--mute);cursor:pointer;font:400 12px" in _css \
     and "#altbar button{background:none;border:1px solid var(--hair);border-radius:999px;color:var(--ink);width:44px;height:44px" in _css, \
     "the hour, the base switch and the rungs follow --k; the satellite's years, on the page, keep 44 px"
 assert re.search(r"@media \(max-width:760px\)\{[^@]*#cake\{display:none;position:fixed;left:0;right:0;bottom:0", html), "a phone's cake is a sheet over the lower band"
@@ -951,7 +963,7 @@ assert "<table" not in pp["spLocked"] and "#setup/screen" in pp["spLocked"], pp[
 print("doors: the species confirmed here are a table below the map; without the token one line says where to unlock")
 _f = pp["flat"]
 assert "<svg" in _f["map"] and 'class="house"' in _f["map"] and "This house" not in _f["map"] and "no WebGL" in _f["map"], _f["map"][:300]
-# the cake: every section in McHarg's order turned over, a row per layer, the not-yet rows dotted and disabled
+# the cake: every section in the cake's order turned over, a row per layer, the not-yet rows dotted and disabled
 _ck = _f["cake"]
 assert [m for m in re.findall(r'data-cake="([a-z]+)"', _ck)] == ["results", "microclimate", "flows", "built", "animals", "plants", "soil", "water", "ground", "frame"], _ck[:300]
 assert re.search(r'data-l="terrain"><button class="ly soon" aria-pressed="false" aria-disabled="true" title="Terrain · GLO-30 · not yet">', _ck), "a row the node cannot fill stays, dotted, with its source"
@@ -992,18 +1004,20 @@ const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), pick = n => 
 const els = {}, mk = id => ({ id, innerHTML: '', hidden: false, classList: { add() {}, remove() {}, toggle() {} }, querySelectorAll: () => [], querySelector: () => null, scrollIntoView() {} });
 const ctx = { D: L.buildD({ ...F, days: F.issues_days }, 'en'), buildD: L.buildD, F, d3, doorsLocal: L.doorsLocal, VIEWS: {}, setTimeout: f => f(), CSS: { escape: x => x },
   $: q => (els[q.slice(1)] ||= mk(q.slice(1))), document: { getElementById: id => (els[id] ||= mk(id)), querySelector: () => null, querySelectorAll: () => [] },
-  location: { hash: '', replace(h) { this.replaced = h; } }, tok: '', out: {} };
+  location: { hash: '', replace(h) { this.replaced = h; } }, tok: '', out: {},
+  houseless: require('./app/static/doors-wallmap.js').houseless, notHouse: require('./app/static/doors-wallmap.js').notHouse };
 ctx.DOORS_TOKEN = () => ctx.tok;
 vm.createContext(ctx);
-vm.runInContext(['esc', 'WD', 'loc', 'dayOf', 'dLabel', 'wdhm', 'fmt', 'lineLab', 'plain', 'NODE', 'sign', 'PROV', 'prov', 'said', 'num', 'unitOf', 'labelOf',
+vm.runInContext(['esc', 'asHouse', 'WD', 'loc', 'dayOf', 'dLabel', 'wdhm', 'fmt', 'lineLab', 'plain', 'NODE', 'sign', 'PROV', 'prov', 'said', 'num', 'unitOf', 'labelOf',
   'UNLOCK_AT', 'ISSUES_DRAWN'].map(pick).join('\n') + '\n' + fs.readFileSync('./app/static/doors-data.js', 'utf8')
   + `\nD.dates = [...new Set(D.buckets.map(dayOf))]; D.now = D.buckets.length - 1; D.sens = Object.fromEntries(D.sensors.map(s => [s.sensor_id, s]));
    const calls = [], spy = n => { globalThis[n] = () => calls.push(n); };
    const real = { ledgerBlock, modelsBlock };
-   ['metricTiles', 'sensorsBlock', 'issuesBlock', 'perdayBlock', 'modelsBlock', 'imagesBlock', 'thingsBlock', 'ledgerBlock', 'apiBlock', 'workbenchBlock'].forEach(spy);
+   ['metricTiles', 'sensorsBlock', 'issuesBlock', 'perdayBlock', 'reportBlock', 'modelsBlock', 'predictBlock', 'calibrateBlock', 'imagesBlock', 'thingsBlock', 'ledgerBlock', 'apiBlock', 'workbenchBlock'].forEach(spy);
    const draw = h => { calls.length = 0; location.hash = h; location.replaced = null; VIEWS.data();
      return { calls: calls.slice(), shown: Object.values(DTABS).flatMap(t => t[1]).filter(id => !document.getElementById(id).hidden),
        on: (document.getElementById('dnav').innerHTML.match(/href="(#data\\/\\w+)"[^>]*class="on"/) || [])[1] || null, node: location.replaced }; };
+   D.health.kind = 'community';   /* the Workbench tab is a community node's */
    out.tabs = Object.fromEntries(Object.keys(DTABS).map(t => [t, draw('#data/' + t)]));
    const sid = D.sensors.find(s => s.local && s.kind === 'sensor').sensor_id, mid = D.sensors.find(s => s.kind === 'model').sensor_id;
    out.old = Object.fromEntries(['#data', '#data/d-images', '#data/d-things', '#data/perday', '#data/issues7', '#data/cells', '#data/d-learned', '#data/' + sid, '#data/' + mid]
@@ -1025,7 +1039,8 @@ console.log(JSON.stringify(ctx.out));
 """
 _d = json.loads(subprocess.run(["node", "-e", dprog, FIX], capture_output=True, text=True, check=True).stdout)
 _want = {"readings": (["metricTiles", "sensorsBlock", "issuesBlock", "perdayBlock"], ["d-readings", "issues7", "perday"]),
-         "models": (["modelsBlock"], ["models"]), "home": (["imagesBlock", "thingsBlock"], ["d-images", "d-things"]),
+         "report": (["reportBlock"], ["d-report"]),
+         "models": (["modelsBlock", "predictBlock"], ["models", "predict"]), "corrections": (["calibrateBlock"], ["calibrate"]), "home": (["imagesBlock", "thingsBlock"], ["d-images", "d-things"]),
          "ledger": (["ledgerBlock"], ["ledger", "dnote"]), "api": (["apiBlock"], ["api"]),
          "workbench": (["workbenchBlock"], ["d-workbench"])}
 for _t, (_calls, _shown) in _want.items():
@@ -1116,6 +1131,7 @@ _gf = _setup[_setup.index("function sGrafana"):_setup.index("function sUpdates")
 assert "sGrafana(d.bootstrap" in _setup and "g === 'system' ? sGrafana" in _setup, "Set up › System draws the Grafana block"
 assert "!/^GRAFANA_/.test(b.key)" in _setup, "Grafana's keys are its block, not three more rows in the start-time table"
 assert "planetai grafana" in _gf and "ssh -L" in _gf and "grafana/" in _gf, "the block says how to turn it on, how to reach it, and links its page"
+assert "/d/planetai-report-en" in _gf and "/d/planetai-report-id" in _gf and "#the-weekly-report" in _gf, "the block offers the weekly report in both languages"
 assert "GRAFANA_ADMIN_PASSWORD') ?" in _gf and "esc(v('GRAFANA_ADMIN_PASSWORD'))" not in _gf, "the password is only ever set or not"
 print("doors: Set up asks before a change that leaves the machine or runs code, in the setting's own words, and never otherwise")
 
@@ -1138,7 +1154,7 @@ print("doors: the Wall counts no answers to alerts, in words or rings")
 assert re.search(r'<header class="bar"[^>]*>.*id="relnote" href="#setup/updates"[^>]*hidden.*</header>', html, re.S)
 assert "$('#relnote').hidden = !rel.newer" in js
 print("doors: a newer release shows in the bar, and only then")
-# the Place cake (SPEC_place_microgis §5): the layers in McHarg's order turned over, sky first, and no indoor sensor outside
+# the Place cake (SPEC_place_microgis §5): the layers in the cake's order turned over, sky first, and no indoor sensor outside
 cake = subprocess.run(["node", "-e", """
 const K = require('./app/static/doors-cake.js');
 const L = [{id:'own', cake:'microclimate', name:'Outdoor kit'}, {id:'soil1', cake:'soil', name:'SoilGrids', soon:true},
@@ -1154,7 +1170,7 @@ assert [r["state"] for r in sec["soil"]["rows"]] == ["soon"]
 assert [r["state"] for r in sec["frame"]["rows"]] == ["off"]
 assert sec["water"]["rows"] == [] and sec["water"]["classes"] == ["water"] and sec["water"]["ceiling"] == "freshwater"
 assert C["out"] == ["b", "c"], C["out"]
-print("  place: the cake in McHarg's order, sky first; nothing indoor")
+print("  place: the cake in its order, sky first; nothing indoor")
 
 # the Place door redrawn (SPEC_place_microgis §4): the cake left, a black screen, the tools right, a lower band
 pm = (STATIC / "doors-placemap.js").read_text(); pl = (STATIC / "doors-place.js").read_text()
@@ -1174,7 +1190,7 @@ assert "if (D.askOff) return;" in pl.split("$('#pask').onsubmit")[1].split("};")
 assert ".pask[hidden]{display:none}" in html, "hidden wins over the flex row"
 assert "$('#askbtn').addEventListener('click', closeSheet)" in pl, "Ask opens over a phone's sheet: the sheet closes first"
 _names = re.findall(r"id: '[a-z0-9]+'.*? name: '([^']+)'", pm.split("const LAYERS = [")[1].split("];")[0])
-assert len(_names) == 28 and max(map(len, _names)) <= 14, ("a cake row's name must fit the 224 px column", sorted(_names, key=len)[-3:])
+assert len(_names) == 29 and max(map(len, _names)) <= 14, ("a cake row's name must fit the 224 px column", sorted(_names, key=len)[-3:])
 assert "<h2><span>${esc(s.name)}</span>" in pm and "#cake .ck>h2{" in html and "#cake h2" not in html and "<h3><span>" not in pm, "cake headings are h2 under the page's h1"
 print("  place: one map, black screen, the cake on the left, tools on the right")
 
@@ -1196,7 +1212,7 @@ for (const [k, ip] of Object.entries(JSON.parse(process.argv[1]))) {
   const D = L.buildD({ ...F, days: F.issues_days, index_place: ip }, 'en'), els = {};
   const c = { D, $: q => (els[q] ||= {}), sign: id => `<svg data-s="${id}"></svg>`, doorsLocal: L.doorsLocal };
   vm.createContext(c);
-  try { vm.runInContext(['esc', 'loc', 'num', 'PROV', 'prov'].map(pick).join('\n') + '\nfunction yearly() { return ""; }\nfunction rivers() {}\nfunction who() {}\n' + fn('indexRow') + fn('figures') + 'figures()', c); out[k] = els['#pfigures'].innerHTML; } catch (e) { out[k] = 'THROWS ' + e.message; }
+  try { vm.runInContext(['esc', 'loc', 'num', 'PROV', 'prov'].map(pick).join('\n') + '\nfunction yearly() { return ""; }\nfunction rivers() {}\nfunction supply() {}\nfunction who() {}\n' + fn('indexRow') + fn('figures') + 'figures()', c); out[k] = els['#pfigures'].innerHTML; } catch (e) { out[k] = 'THROWS ' + e.message; }
 }
 console.log(JSON.stringify(out));
 """ % FIX
@@ -1226,6 +1242,7 @@ assert "Accra · Simulated" in _a and ">0 – 0<" in _a and "FCI 0" not in _a an
 assert "Choose this node's Index place" in _ip["none"] and "<code>planetai place</code>" in _ip["none"] and "Index cells" in _ip["none"], _ip["none"]
 assert "last read 2026-11-05 · tried 2026-11-08" in _ip["stale"] and ">0.454<" in _ip["stale"], "a failed read keeps the last values and dates them by the file"
 assert "not read yet" in _ip["unread"] and "not read</span>" in _ip["unread"] and "data-num=\"place.fci\"" not in _ip["unread"], _ip["unread"]
+assert _b.count('<div id="psupply"></div>') == 1 and _b.index('id="phydro"') < _b.index('id="psupply"') < _b.index("Production and trade · Soil · Forecast"), "the supply row's place is after Rivers"
 _row = lambda h: h.split("Index cells<small>")[0]
 assert "sign-prov-partial" in _row(_b) and "sign-prov-live" not in _row(_b), "the Index's numbers are a portal's: partial, never live"
 assert "sign-prov-cached" in _row(_ip["stale"]) and "sign-prov-partial" not in _row(_ip["stale"]), "a failed read is cached"
@@ -1254,9 +1271,9 @@ assert all(f'data-num="place.index.{k}"' in _b for k in range(3)) and "place.ind
 assert "esc(loc(x).slice(0, 10))" in (STATIC / "doors-place.js").read_text() and "String(x || '').slice(0, 10)" not in (STATIC / "doors-place.js").read_text()
 assert "index_place: 'index/place'" in (STATIC / "doors-load.js").read_text() and "index_place: A.index_place || null" in (STATIC / "doors-load.js").read_text()
 print("doors: Place's Fab City Index row says the city's label and figure, a range as a range, and where to choose a place")
-# Now's In the city and the head's line on Place (Tomas, 7 Nov: "it should be also in the now section"; mocked on node #1
-# and approved): the brief row has the place, label, figure and date and a way to Place's figures, never the indicators or
-# the registry count; the head's line is one line, or nothing when no figure has been read.
+# Now's In the city (Tomas, 7 Nov: "it should be also in the now section"; mocked on node #1 and approved): the brief row
+# has the place, label, figure and date and a way to Place's figures, never the indicators or the registry count. Place's
+# head has no Index line since 29 Nov: the Index is read once, in the place in figures.
 bprog = r"""
 const fs = require('fs'), vm = require('vm');
 const L = require('./app/static/doors-load.js');
@@ -1264,9 +1281,9 @@ const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), place = fs.r
 const pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0], fn = n => place.match(new RegExp('function ' + n + '\\([\\s\\S]*?\\n}\\n'))[0];
 const c = { D: { tz: 'Asia/Makassar' }, sign: id => `<svg data-s="${id}"></svg>`, doorsLocal: L.doorsLocal }, out = {};
 vm.createContext(c);
-vm.runInContext(['esc', 'loc', 'num', 'PROV', 'prov'].map(pick).join('\n') + '\n' + fn('indexRow') + fn('indexLine') + fn('indexScreen'), c);
+vm.runInContext(['esc', 'loc', 'num', 'PROV', 'prov'].map(pick).join('\n') + '\n' + fn('indexRow') + fn('indexScreen'), c);
 for (const [k, ip] of Object.entries(JSON.parse(process.argv[1]))) {
-  c.P = ip; out[k] = { brief: vm.runInContext('indexRow(P, true)', c), line: vm.runInContext('indexLine(P)', c), scr: vm.runInContext('indexScreen(P)', c) };
+  c.P = ip; out[k] = { brief: vm.runInContext('indexRow(P, true)', c), scr: vm.runInContext('indexScreen(P)', c) };
 }
 console.log(JSON.stringify(out));
 """
@@ -1276,9 +1293,8 @@ _bp = json.loads(subprocess.run(["node", "-e", bprog, json.dumps({"bcn": _route(
 _bb = _bp["bcn"]["brief"]
 assert "Barcelona · Partial" in _bb and ">0.454<" in _bb and "read 2026-11-05" in _bb and 'href="#place/figures"' in _bb and "sign-prov-partial" in _bb, _bb
 assert "sources filed" not in _bb and "place.index." not in _bb and "index.fab.city/city" not in _bb, "Now's row leaves the indicators, the count and the outside link to Place"
-assert _bp["bcn"]["line"].startswith('<p class="lede mono">Barcelona on the Fab City Index · Partial <b>0.454</b>') and 'id="pidxgo"' in _bp["bcn"]["line"], _bp["bcn"]["line"]
-assert "<b>0 – 0</b>" in _bp["acc"]["line"] and "Simulated" in _bp["acc"]["line"], "a range stays a range in the head too"
-assert all(_bp[k]["line"] == "" for k in ("empty", "unread", "nullrange")), "no place or no figure: the head says nothing, the figures band says why"
+assert all(k not in (STATIC / "doors-place.js").read_text() for k in ("indexLine", "pidxgo")), "the Index is read in the place in figures, not in Place's head (Tomas, 29 Nov)"
+assert "Outside the territory" not in (STATIC / "doors-placemap.js").read_text(), "the territory block lists no stations outside the seven cells (Tomas, 29 Nov)"
 _html, _nowjs, _pl = (STATIC / "doors.html").read_text(), (STATIC / "doors-now.js").read_text(), (STATIC / "doors-place.js").read_text()
 assert 'id="ncity" data-learn="now-city" data-reads="/index/place"' in _html and 'data-pack="index"' in _html and '<h2 class="nh" id="ncityh">Local production capacity in the city</h2>' in _html
 assert _html.index('<div class="rcol">') < _html.index('id="rows"') < _html.index('id="rose"') < _html.index('id="ncity"') < _html.index('id="ncityrow"') < _html.index('id="decide"'), "the right column: Around the house, the map, then the Index (Tomas, 9 Nov)"
@@ -1292,7 +1308,7 @@ assert "0 – 0" in _bp["acc"]["scr"] and "Simulated ·" in _bp["acc"]["scr"], "
 assert all("planetai place" in _bp[k]["scr"] and 'href="https://index.fab.city/"' in _bp[k]["scr"] for k in ("empty", "none")), _bp["empty"]["scr"]
 assert "Ungasan has no Fab City Index yet" in _bp["notindex"]["scr"] and "index.fab.city/method" in _bp["notindex"]["scr"], _bp["notindex"]["scr"]
 assert '<p class="ixv">–</p>' in _bp["unread"]["scr"] and "cells measured" not in _bp["unread"]["scr"] and "sign-prov" not in _bp["unread"]["scr"], "no score read: a dash, no provenance word"
-assert "location.hash === '#place/figures'" in _pl and "e.preventDefault(); go();" in _pl, "#place/figures scrolls to the figures; on Place the line scrolls without a new address"
+assert "location.hash === '#place/figures'" in _pl and "$('#pfigures').scrollIntoView" in _pl, "#place/figures scrolls to the figures"
 print("doors: Now says the city in one row under Around the house, and Place's head says it in one line over the map")
 # Drawing on the screen, and your maps (SPEC_place_microgis §4, §10). Booted in node with a map that does nothing and a
 # deck that records its layers: the keys and the readout on the screen with a token and none without, your maps above
@@ -1317,9 +1333,9 @@ const MAPS = { maps: [{ id: 3, name: BAD, owner: 'Tomas', agent: null, shared: f
   palette: { 1: '#FFFFFF', 2: '#FFE600', 3: '#9BFF2E', 4: '#00E5FF', 5: '#FF3DCB', 6: '#FF3B30' } };
 const MARKS = { marks: [
   { id: 11, map_id: 3, kind: 'area', colour: 3, label: BAD, note: 'catch the roof’s water', capture_id: null, length_m: null, area_m2: 312.4, alert_id: null, event_id: null,
-    geometry: { type: 'Polygon', coordinates: [[[115.167, -8.819], [115.168, -8.819], [115.168, -8.818], [115.167, -8.819]]] } },
+    geometry: { type: 'Polygon', coordinates: [[[115.171, -8.818], [115.172, -8.818], [115.172, -8.817], [115.171, -8.818]]] } },
   { id: 12, map_id: 3, kind: 'line', colour: 2, label: 'Hose run', note: null, capture_id: 7, length_m: 102.4, area_m2: null, alert_id: null, event_id: null,
-    geometry: { type: 'LineString', coordinates: [[115.167, -8.819], [115.168, -8.819]] } }] };
+    geometry: { type: 'LineString', coordinates: [[115.171, -8.818], [115.172, -8.818]] } }] };
 const noop = () => {};
 const SAVED = [];   /* every file the page hands the browser to save, by its name */
 const el = () => ({ innerHTML: '', textContent: '', hidden: false, style: {}, dataset: {}, kids: [], className: '', attrs: {},
@@ -1356,7 +1372,7 @@ async function boot(tok, o = {}) {
       getContainer: () => map, triggerRepaint: noop, getLayer: () => null,
       getCanvas: () => (map.cv ||= { style: {}, width: 1800, height: 1120, clientWidth: 900, focus: () => { map.focused = (map.focused || 0) + 1; } }), touchZoomRotate: { disableRotation: noop }, doubleClickZoom: { enable: noop, disable: noop }, getZoom: () => o.zoom || 13.6, resize: noop,
       project: ([x, y]) => ({ x: x * 1e4, y: -y * 1e4 }), unproject: ([x, y]) => ({ lng: x / 1e4, lat: -y / 1e4 }), easeTo: a => eased.push(a), panBy: a => (map.panned ||= []).push(a),
-      getCenter: () => ({ lng: 115.167, lat: -8.819 }) }); } },
+      getCenter: () => ({ lng: 115.171, lat: -8.818 }) }); } },
     deck: new Proxy({}, { get: (t, k) => k === 'MapboxOverlay' ? function () { return { _deck: { device: { canvasContext: { _framebuffer: 'old' } } }, setProps: x => { (x.layers || []).forEach(l => { drawn[l.id] = l.props; }); },
       pickObject: () => (o.hit ? o.hit(drawn) : null) }; } : layer }) };
   c.window = c; vm.createContext(c);
@@ -1364,7 +1380,7 @@ async function boot(tok, o = {}) {
   await new Promise(r => setTimeout(r, 80));
   /* a drawing pressed on the map puts it in hand (the lower band's table that did it went on 9 Nov) */
   const press = id => { const m = MARKS.marks.find(x => x.id === id), h = o.hit; o.hit = () => ({ layer: { id: 'draw-' + m.kind }, object: m });
-    (ons.click || []).forEach(f => f({ lngLat: { lng: 115.1675, lat: -8.8187 }, point: { x: 1, y: 1 } })); o.hit = h; };
+    (ons.click || []).forEach(f => f({ lngLat: { lng: 115.1711, lat: -8.8176 }, point: { x: 1, y: 1 } })); o.hit = h; };
   const kk = map.kids.find(x => x.className === 'dkeys'), pan = map.kids.find(x => x.className === 'dpanel');
   const out = { keys: kk ? kk.innerHTML : null, panel: pan ? pan.innerHTML : null, read: c.$('#dread').innerHTML, cake: c.$('#cake').innerHTML,
     asked };
@@ -1478,8 +1494,8 @@ async function boot(tok, o = {}) {
   out.fix = await boot(true, { then: async ({ c, map, ons, keys, posted }) => {
     const r = {}, ev = (k, closest) => keys.forEach(f => f({ key: k, target: { closest }, preventDefault: noop, stopPropagation: noop, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false }));
     c.__PM.setTool('line');
-    (ons.click || []).forEach(f => f({ lngLat: { lng: 115.167, lat: -8.819 }, point: { x: 100, y: 100 } }));
-    (ons.mousemove || []).forEach(f => f({ lngLat: { lng: 115.168, lat: -8.8185 }, point: { x: 300, y: 200 } }));
+    (ons.click || []).forEach(f => f({ lngLat: { lng: 115.171, lat: -8.818 }, point: { x: 100, y: 100 } }));
+    (ons.mousemove || []).forEach(f => f({ lngLat: { lng: 115.172, lat: -8.8174 }, point: { x: 300, y: 200 } }));
     r.before = c.__PM.draw.hover;
     map.unproject = ([x, y]) => ({ lng: x / 2e4 + 115, lat: -y / 2e4 - 8 });   /* the map zoomed: the same pixel is another place */
     (ons.move || []).forEach(f => f()); await new Promise(x => setTimeout(x, 20));
@@ -1519,7 +1535,7 @@ async function boot(tok, o = {}) {
     let BTN = null; const fx = c.$('#facts');
     fx.querySelector = q => { const m = q === '[data-claim]' && fx.innerHTML.match(/data-claim="([^"]+)" data-verb="(\w+)"/); return m ? (BTN = { dataset: { claim: m[1], verb: m[2] } }) : null; };
     const pressCell = async i => { BTN = null; HIT = { layer: { id: 'seven' }, object: SV.cells[i] };
-      (ons.click || []).forEach(f => f({ lngLat: { lng: 115.167, lat: -8.819 }, point: { x: 1, y: 1 } })); await tick(30); return fx.innerHTML; };
+      (ons.click || []).forEach(f => f({ lngLat: { lng: 115.171, lat: -8.818 }, point: { x: 1, y: 1 } })); await tick(30); return fx.innerHTML; };
     r.home = await pressCell(0); r.homeBtn = !!BTN;
     r.open = await pressCell(3); const n = calls.length; BTN.onclick(); await tick(40);
     r.claim = { call: calls.slice(n), after: fx.innerHTML, state: P.cells.cells[3].state, drawn: drawn.seven.data[3].state };
@@ -1551,7 +1567,7 @@ async function boot(tok, o = {}) {
     const P = c.__PM, fx = c.$('#facts'); let BTNS = [];
     fx.querySelectorAll = q => (q === '[data-pull]' ? (BTNS = [...fx.innerHTML.matchAll(/data-pull="([^"]+)"/g)].map(m => ({ dataset: { pull: m[1] } }))) : []);
     const btn = k => BTNS.find(b => b.dataset.pull === k);
-    const tap = async () => { HIT = null; (ons.click || []).forEach(f => f({ lngLat: { lng: 115.167, lat: -8.819 }, point: { x: 1, y: 1 } })); await tick(30); };
+    const tap = async () => { HIT = null; (ons.click || []).forEach(f => f({ lngLat: { lng: 115.171, lat: -8.818 }, point: { x: 1, y: 1 } })); await tick(30); };
     P.setTool('pull'); await tick(20);
     const r = { start: fx.innerHTML, read: c.$('#dread').innerHTML };
     await tap(); await tap(); r.two = { n: drawn.pull ? drawn.pull.data.length : 0, html: fx.innerHTML, poly: drawn.pull && drawn.pull.getPolygon(drawn.pull.data[0]) };
@@ -1562,7 +1578,7 @@ async function boot(tok, o = {}) {
     btn('go').onclick(); await tick(40); r.markAsked = pulls[pulls.length - 1];
     REFUSE = true; btn('go').onclick(); await tick(40); r.refused = fx.innerHTML; REFUSE = false;
     btn('clear').onclick(); await tick(20); r.cleared = { html: fx.innerHTML, mark: P.pull.mark, n: P.pull.cells.length };
-    HIT = { layer: { id: 'draw-area' }, object: MARKS.marks[0] }; (ons.click || []).forEach(f => f({ lngLat: { lng: 115.1675, lat: -8.8187 }, point: { x: 1, y: 1 } })); await tick(20);
+    HIT = { layer: { id: 'draw-area' }, object: MARKS.marks[0] }; (ons.click || []).forEach(f => f({ lngLat: { lng: 115.1711, lat: -8.8176 }, point: { x: 1, y: 1 } })); await tick(20);
     r.pressedMark = P.pull.mark;
     delete drawn.pull; P.setTool('select'); await tick(20); r.left = { pull: P.pull, drawn: drawn.pull ? drawn.pull.data.length : 0 };
     return r; } });
@@ -1633,7 +1649,7 @@ assert 'id="dsaid" class="vh" aria-live="polite"' in _t["panel"] and 'id="dread"
     "only the finished figure is live; the readout that follows the pointer is not"
 assert "&lt;img src=x onerror=1&gt;" in _t["read"], "the readout names the open map, escaped"
 print("  place: six drawing keys and Undo on the screen, Select pressed; the kept figure is aria-live; the readout names the open map")
-_ring = [[115.167, -8.819], [115.168, -8.819], [115.168, -8.818]]
+_ring = [[115.171, -8.818], [115.172, -8.818], [115.172, -8.817]]
 _p1, _p2 = [x["geometry"]["coordinates"][0] for x in _t["patched"]]
 assert "Arrows move point 1 of 3. Press . for the next point." in _t["held"] and "point 2 of 3" in _t["stepped"], (_t["held"], _t["stepped"])
 assert _p1[0] != _ring[0] and _p1[1:3] == _ring[1:3] and _p1[0] == _p1[-1], ("the first arrow moves the first point, the ring stays closed", _p1)
@@ -1741,7 +1757,7 @@ assert _shut(_ch["letGo"]["html"]) and _ch["letGo"]["sel"] is None, ("Esc lets t
 assert 'id="dsaid" class="vh" aria-live="polite"' in _t["panel"], "the finished-figure live region stays as it was"
 print("  place: the readout is a chip with the tool, the map, the live figure and a dot; a press opens the colours; a drawing in hand opens it; Esc folds it")
 _fx = M["fix"]
-assert _fx["before"] == [115.168, -8.8185] and _fx["after"] == [115 + 300 / 2e4, -8 - 200 / 2e4], ("on move the leg's end follows the pointer's pixel", _fx["before"], _fx["after"])
+assert _fx["before"] == [115.172, -8.8174] and _fx["after"] == [115 + 300 / 2e4, -8 - 200 / 2e4], ("on move the leg's end follows the pointer's pixel", _fx["before"], _fx["after"])
 assert _fx["escTools"] == 11, "Esc on the Tools button while its menu is open is the menu's: the drawing in hand stays"
 assert _fx["escFrom"] == "select" and _fx["mFrom"] == "marker", ("with the menu shut and the focus on Tools, Esc ends From the house and M takes the marker key", _fx["escFrom"], _fx["mFrom"])
 assert _fx["kbLeg"] == [None, None], ("a shape from the keyboard gains no leg to an old mouse pixel when the map moves", _fx["kbLeg"])
@@ -1757,7 +1773,7 @@ assert "max-height:calc(100% - 3 * var(--k) - 44px)" in html, "under 560 px of s
 print("  place: the leg follows the pointer through a zoom; Esc and a press that close Tools touch nothing else; the Image key with no map says so")
 _im = M["image"]
 assert 'data-a="newphoto"' in _im["form"] and "A new photo" in _im["form"], ("the Image key with nothing in hand offers a photo on its own", _im["form"])
-assert _im["posted"] == [["marker", [115.167, -8.819]]] and 'data-a="newimg"' in _im["picker"], ("Enter with the Image key pins a marker at the centre and opens the picker", _im)
+assert _im["posted"] == [["marker", [115.171, -8.818]]] and 'data-a="newimg"' in _im["picker"], ("Enter with the Image key pins a marker at the centre and opens the picker", _im)
 assert 'data-learn="place-image"' in pm and "on('newphoto', () => window.placeAddImage && window.placeAddImage());" in pm, "the Image key carries the image's learn mark; its photo opens #imgdlg"
 print("  place: the Image key adds a photo on its own or pinned at the map's centre by Enter, through the same dialog")
 _mv = M["move"]
@@ -1929,3 +1945,10 @@ assert F9["locked"]["any"] == 0 and "Tools run on this node with a token. Unlock
 print("  place: Tools is one button on the top line; its menu lists the three that run, then the ones not yet; Esc or a press outside closes it")
 
 print("all doors checks passed")
+
+# a community node asks nobody to act: Now draws no pack buttons and Node lists no answers (28 Nov 2026, the v0.93 audit)
+_now, _node = (ROOT / "app/static/doors-now.js").read_text(), (ROOT / "app/static/doors-node.js").read_text()
+assert "asks = notHouse((D.health || {}).kind) ? [] : asksFrom(" in _now, "a community node draws a pack's buttons"
+assert "...(community ? [] : [['Answers, from the household'" in _node and "${community ? '' : ` · ${D.rho.acted} acted on`}" in _node
+assert "row('What it answers', notHouse(D.health.kind) ? 'nothing: a community node asks nobody to act" in _node
+print("doors: a community node draws no answer buttons, no answers row and no act on Reticulum")

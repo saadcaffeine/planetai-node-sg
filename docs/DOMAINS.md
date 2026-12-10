@@ -1,5 +1,5 @@
 # Domains
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The core measures nothing in particular. It polls sources, stores readings, runs rules and fills Index cells. Which
 readings, which rules and which cells is a pack's business. `grep pm25 app/packs.py`, the loader, returns
@@ -23,7 +23,7 @@ and on an ask, never a number.
 | heat | `heat`, `surface-heat` | sensed | 35 °C apparent, measured at node #1: this place's line, not a global one |
 | land | `earth` (the change), `earth-engine` (built, trees) | context | none, because a year-over-year change is not a threshold |
 | coast | `coast`, and the wild pack `posidonia` | context | none |
-| water | `terrain`, `hydro` | context | none yet: it waits for a household to say how much rain is too much here |
+| water | `terrain`, `hydro`, `supply` | context | none yet: it waits for a household to say how much rain is too much here |
 | energy | `energy` | context | none: fossil share of the grid (measured daily where published, estimated range elsewhere) |
 
 | pack | domain | what it is to the issues |
@@ -38,6 +38,8 @@ and on an ask, never a number.
 | `things` | things | what the home keeps and offers; no rule, no cell |
 | `eyes` | species | the household's pictures and what is in them; no rule, no cell |
 | `insight`, `cold-start` | cross-domain | each rule belongs to the issue it names |
+| `predict` | cross-domain | the node's own series, forecast; no rule, no cell, no alert |
+| `calibrate` | cross-domain | a sensor corrected against a better one beside it, on the Data page only; no rule, no cell |
 | `example-cooking-hours` | none | its one rule belongs to air |
 
 A sensed issue has eyes on it and rules that can ask somebody to do something. A context issue informs and never
@@ -85,6 +87,7 @@ Air came first because Bali has the sensors and the burning season. Every other 
 | land | `earth`, `earth-engine` | change, built-up, tree cover |
 | water | `terrain` | where the next day's rain goes, from the ground's shape and the forecast |
 | water | `hydro` | the rivers around the node and the basin it drains into, from HydroSHEDS, fetched once on command |
+| water | `supply` | where the place's water comes from, as its keeper states it, set beside the water works on the public map |
 | energy | `energy` | the grid's fossil share (measured or capacity-factor range), and the plants, substations and cables feeding this cell from OpenStreetMap |
 | governance | `open-data-health`, and ρ in the core | the loop and the Index |
 | trust | the core (`config/rules.yml`) | the node's own instruments: whether they are frozen, missing hours or disagreeing with a neighbour |

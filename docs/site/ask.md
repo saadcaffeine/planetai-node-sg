@@ -1,10 +1,13 @@
 # Ask the node
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The dashboard can be asked about what it shows. A pane opens beside the page and talks to the model Set up names for
 this node, the same one the Telegram bot uses, through the same tools. It reads the page and the node, it explains,
 and it changes nothing. When a question needs a change, it puts the change on a card and the person presses it.
 Nothing asked or answered is kept.
+
+On a community node the pane answers a reader who holds a token, or who is on the node's own machine, and nobody else.
+A stranger asking gets a refusal, and no answer there mentions an indoor sensor or a room; the public Wall still speaks, in its own words and with no tools.
 
 The pane needs a model. Without one it still searches this documentation.
 

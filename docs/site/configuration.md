@@ -1,11 +1,11 @@
 # Configuration
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 A setting is a decision the household makes about its node: which sensors count as its own, what it
 watches first, when it may interrupt somebody, what a stranger on the WiFi may read, whether a question
 may leave the house for an online model. This page lists every setting a node has, where its value comes
-from and what it defaults to, grouped by what the node does with it. At v0.92.0 that is 61 runtime keys,
-20 bootstrap keys, 56 keys declared by packs, and the keys read only from the environment.
+from and what it defaults to, grouped by what the node does with it. At v0.93.0 that is 64 runtime keys,
+22 bootstrap keys, 61 keys declared by packs, and the keys read only from the environment.
 
 ## How a setting is read
 
@@ -51,10 +51,10 @@ token is the one unmasked read, and it covers runtime keys only.
 An **outward** key changes what leaves the machine. Set up asks before saving a change to one, and before saving
 `PACKS_ALLOW_CODE=1` (`runs_code` in `GET /settings`), in a panel that quotes the setting's own help.
 
-Most settings are free text, so a typo does not stop the node. Thirteen keys accept only the values in their
+Most settings are free text, so a typo does not stop the node. Fourteen keys accept only the values in their
 Values column below, and `PUT /settings` answers 400 for anything else: `REPORT_EVERY`, `REPORT_ANCHOR`,
 `REPORT_DEPTH`, `LEARN_PUSH`, `ALERT_ENGINE`, `UI_MODE`, `AGENT_PREFER`, `SHARE_LEVEL`, `UI_ASK`, `UI_GROUND`,
-`MAP_TILES`, `UPDATE_CHECK` and `SPECIES_MATCH`. `GET /settings` lists them under `choices`, so the dashboard and
+`PARENT_INDOOR`, `MAP_TILES`, `UPDATE_CHECK` and `SPECIES_MATCH`. `GET /settings` lists them under `choices`, so the dashboard and
 `planetai config` offer the values instead of a text box.
 
 ### Rules of the `.env` file
@@ -84,12 +84,13 @@ from the code's default, both are given.
 | Setting | Default | Values | Meaning | Kind |
 |---|---|---|---|---|
 | `NODE_NAME` | `node`; `.env.example` `bayu-2` | lowercase, dashes | The node's name, in `/health`, `/export`, MQTT and Home Assistant ids, pushes to a parent and the `out/earth/<name>` folder. | bootstrap |
-| `NODE_KIND` | `home` | `home`, `business`, `community`, `district` | What the node is for, which is not its Index scale. `planetai setup` sets `NODE_SCALE=city` for a district. See [Known gaps](#known-gaps). | runtime · public |
+| `NODE_KIND` | `home` | `home`, `business`, `community`, `district` | What the node is for, which is not its Index scale. It is set at install and read at start; `planetai role` changes it, with a backup and a restart, and offers the role's starting settings; Set up shows it and does not change it. A community or district node shows no indoor sensor to a reader without a token, asks nobody to act, and carries the Workbench; see [The dashboard](dashboard.md#what-each-role-shows). `planetai setup` sets `NODE_SCALE=city` for a district. Every page shows it beside the node's name, Private node for `home` and `business`, Community node for `community` and `district`. A `community` or `district` node says this place where a house says this house, in its sentences, on every door and on its Wall, the Wall opens at its own size, and its Node door lists the nodes that send to it. | bootstrap |
 | `NODE_SCALE` | `community` | `community`, `city`, `region` | The Full Stack Metrics scale: stamped on sensors that declare none, sent to a parent, in `/export`, and the scale of the `Governance\|<Scale>` cell. | bootstrap |
 | `NODE_CITY` | `unknown`; `.env.example` `bali` | pilot key or slug | The city key in Index cells, `/health` and `/export`, and what `planetai sources` filters the registry by. `planetai setup` sets `bali`, `barcelona`, `boston` or `santiago` inside those boxes, else a slug of the place. | bootstrap |
 | `NODE_LAT`, `NODE_LON` | `0`; `.env.example` `-8.8277`, `115.15418` | decimal degrees | The node's position. Published as the centre of its resolution-8 cell in `/health`, `/export` and, to a reader without a token, `/earth`, `/forecast`, `/sensors` and `/stats`; three decimals to this machine or a token; unrounded in `/place/geojson` and, to this machine or a token, `/forecast` and `/earth`. `install.sh` refuses to start without them. | bootstrap |
 | `NODE_TZ` | `UTC`; `.env.example` `Asia/Makassar` | IANA name | The database session time zone, so local midnight and local hours in rules, reports, quiet hours and `/shape`. Also the agent container's `TZ`. | bootstrap |
 | `NODE_ISSUES` | blank = every issue; `.env.example` `air,heat,land,coast` | comma list of `air`, `heat`, `land`, `coast`, `water`, `energy` | What this place watches, most important first. The dashboard starts at the first; the one with something to say takes the top. An unknown name is dropped with a line in the log. Your preset guessed this, so change it. | runtime · public |
+| `PLACE_NAME` | blank = `NODE_NAME` | text, for example `Ungasan` | The name a subscriber sees on the community bot's card and at the top of the weekly message, and the title of the Place report. | runtime |
 | `NODE_VERSION` | written by `install.sh` and `update.sh` | string | `git describe`, the `VERSION` file, or `dev`. Shown in `/health`, `/presence` and `/export`. | env only |
 
 ## Who may read it
@@ -97,6 +98,7 @@ from the code's default, both are given.
 | Setting | Default | Values | Meaning | Kind |
 |---|---|---|---|---|
 | `SHARE_LEVEL` | `off` | `off`, `open` | What a request with no token may read. `off`: the dashboard shell, `/health` with the position rounded, the daily export, the layout, `/nodes`, and `/offers` while the `things` pack is on. `open`: the whole read API to anything on your network, so a wall screen or a phone works without a token, with rooms and sensors named Room A and Sensor 1; writes still need a token. A request with a token reads everything at either level. See [Sharing and security](sharing.md). | runtime · public · outward |
+| `PUBLIC_URL` | blank = no link | `https://…`, no `/` at the end | The address people outside your network use to open this node's report and Wall, for example its Tailscale Funnel link. The community bot's weekly message ends with it. | runtime |
 | `ADMIN_TOKEN` | blank; `install.sh` makes one | hex string | Opens `PUT /settings`, `/settings/raw`, `/settings/phone`, `POST /readings`, `/report/now`, `/test-alert` and all of `/mcp`, and works wherever `BACKUP_TOKEN` or `ACT_TOKEN` would. `planetai ui` creates and prints it. | env only · secret |
 | `BACKUP_TOKEN` | blank; `update.sh` makes one | string | Read-only: lets a NAS fetch `/backups`, `/backups/<name>` and `/report/bundle`, and nothing secret. | runtime · secret |
 | `POSTGRES_PASSWORD` | `change-me`; `install.sh` replaces it | string | The database password. | env only · secret |
@@ -125,7 +127,7 @@ from the code's default, both are given.
 | `SC_EXCLUDE` | blank | comma-separated kit ids | Account kits that belong to another site. | runtime |
 | `AIRGRADIENT_HOSTS` | blank | hostnames or IPs | AirGradient ONE or Open Air units on your WiFi, read by the `airgradient` pack whenever this is set. | runtime |
 | `PURPLEAIR_HOSTS` | blank | IPs | PurpleAir units on your WiFi, read by the `purpleair` pack whenever this is set; use the IP, the `.local` name is unreliable. | runtime |
-| `SENSOR_INDOOR` | `0` | `1`, `0` | Whether the LAN sensors above are indoors. See [Known gaps](#known-gaps). | runtime · public |
+| `SENSOR_INDOOR` | `0` | `1`, `0` | Whether the LAN sensors above are indoors. | runtime · public |
 | `OPENMETEO_ENABLED` | `1` | `1`, `0` | Open-Meteo weather at the node's coordinates, and the CAMS air model through the `air-quality` pack, whose switch this is. Free, no key, anywhere. Context only, never rolled into an Index cell. | runtime · public |
 | `BOOTSTRAP` | `1` | `1`, `0` | On first start, fills the database with 92 days of CAMS history (while the `air-quality` pack is on) and NASA POWER climatology at these coordinates. Skipped once there is CAMS history older than two days. | env only |
 | `CKAN_PORTALS` | blank | `slug=url,slug=url` | CKAN open-data portals to watch, for the `Governance\|City` cell. The presets fill this per city. | runtime · outward |
@@ -152,6 +154,7 @@ Sources that come as packs (stations, forecast, earth and place data, fab labs) 
 | `QUIET_FROM`, `QUIET_TO` | `22`, `6` | local hour | When quiet hours start and end. | runtime · public |
 | `ALERT_ENGINE` | `rules` | `rules`, `shadow`, `events` | `rules`: every rule sends on its own. `shadow`: the event engine records what it would send in `event_messages` and sends nothing. `events`: the engine sends the heat and air messages, one per event, with the buttons when the bot runs; the old heat and air rules still record alerts but do not send. On `shadow` and `events` an issue's state on the dashboard follows its event. | runtime |
 | `ALERT_MAX_PER_DAY` | `4` | whole number | With the event engine, pushes a day outside danger. Danger is never held. | runtime |
+| `RAIN_HEAVY_MM` | `50` | whole number, mm | A community node's rain feed says heavy rain when the forecast for the next 24 hours reaches this. 50 mm is BMKG's heavy rain (hujan lebat); check it for your place. | runtime |
 | `HOME_HAS` | blank | `purifier`, `ac`, `fan`, `windows` | What this home has; the event engine suggests only these. | runtime |
 | `ALERT_LOCALE` | `en` | `en`, `id`, `es` | Language of the alerts, the reports, the test alert and the bot. The dashboard and terminal stay in English. | runtime · public |
 | `HA_DISCOVERY` | `0` | `1`, `0` | Publishes local sensors and alerts as Home Assistant entities over MQTT, through the `home-assistant` pack, whose switch this is. `planetai homeassistant` sets it. | runtime · public · outward |
@@ -160,7 +163,7 @@ Sources that come as packs (stations, forecast, earth and place data, fab labs) 
 | `MESH_GATEWAY_NODE_NUM` | `0` | decimal | The gateway radio's node number, the sender for downlink. | runtime |
 | `RADIO_PEERS` | blank | `name=host:1883:password,…` | Other nodes this broker bridges to with `planetai radio federate`. Only `fabcity/` topics cross, never a reading. | env only |
 | `RETICULUM_URL` | blank; `planetai reticulum` sets `http://reticulum:4243` | URL | The LXMF bridge. When set, act alerts go to its `/send`. | env only |
-| `RETICULUM_ALERT_DESTINATIONS` | blank | LXMF hashes | Where the bridge delivers act alerts, addresses from Sideband with no spaces. Set it in `.env`: see [Known gaps](#known-gaps). | runtime · outward |
+| `RETICULUM_ALERT_DESTINATIONS` | blank | LXMF hashes | Where the bridge delivers act alerts, addresses from Sideband with no spaces. The node sends them with each alert, so a change needs no restart. | runtime · outward |
 | `RETICULUM_PRESENCE` | `0` | `1`, `0` | Announces the node's name and a coarse cell every half hour, so other nodes see it exists and how far away. Nothing else, and nothing at all while `0`. | runtime · public · outward |
 | `RETICULUM_PRESENCE_RES` | `3` | H3 resolution `0` to `6` | How exactly the announce places the node. `3` is cells about 60 km a side, the island; `4` about 22 km; `5` about 8 km. A value finer than `6` is treated as `6`. | runtime · public · outward |
 | `RETICULUM_ANNOUNCE_S` | `1800` | seconds | The bridge's announce interval. | env only |
@@ -200,6 +203,7 @@ ask pane reads the same keys on every question. See [The bot](bot.md) and [Ask t
 | `AGENT_REMOTE_MODEL` | `gpt-oss-120b` | model id | e.g. `gpt-oss-120b` or `qwen3:8b`. | runtime · public · restart |
 | `AGENT_REMOTE_KEY` | blank | secret | If that server asks for one. | runtime · secret · restart |
 | `EYES_MODEL` | blank = off | Ollama model id | A vision model in this machine's Ollama that describes each image and files what it sees under the [flows](https://planetai.fab.city/vocab/flows/1.0/) classes. The picture never leaves the machine and the model is never asked about people. On 16 GB, `qwen2.5vl:7b`. | runtime · public |
+| `PREDICT_MODEL` | blank = off | model name | A time-series model that forecasts this node's own readings. `planetai models pull <name>` sets it after the weights are here; `planetai models rm` blanks it. Set up shows it and does not edit it: the models container can only follow `.env`. | env only |
 | `OLLAMA_URL` | `http://host.docker.internal:11434` | URL | Ollama on this machine, the `local` rung. `planetai agent local` sets `http://172.17.0.1:11434` on Linux. | env only |
 | `AGENT_MODEL` | `qwen3:4b` | Ollama model | The local rung's model; it must do tool calling. `planetai agent local pull <tag>` sets it. | env only |
 | `AGENT_NAME` | `local-model` | string | How the agent's actions appear in the audit trail. | env only |
@@ -207,13 +211,14 @@ ask pane reads the same keys on every question. See [The bot](bot.md) and [Ask t
 
 ## Parent and children
 
-A node with a parent posts the hourly means of its own sensors to `PARENT_API_URL/aggregates` and alert timestamps to
+A node with a parent posts the hourly means of its own outdoor sensors to `PARENT_API_URL/aggregates` and their alert timestamps to
 `PARENT_API_URL/events`, with `PARENT_TOKEN` as Bearer and `NODE_SCALE` as `scale`. Values and times go up;
 where, what was said and who said it stay. See [Federation](federation.md).
 
 | Setting | Default | Values | Meaning | Kind |
 |---|---|---|---|---|
 | `PARENT_API_URL` | blank = none | `http://<district>:8080` | The parent node. | runtime · outward |
+| `PARENT_INDOOR` | `off` | `off`, `on` | Sends the hourly means of the rooms to the parent too, and the alerts they raise. Off, only outdoor sensors go. | runtime · outward |
 | `PARENT_TOKEN` | blank | string | What this node presents to its parent. | runtime · secret |
 | `AGGREGATE_TOKEN` | blank | string | What this node demands from its children on `POST /aggregates` and `POST /events`, and all it opens. Without it the node accepts no children (403). | runtime · secret |
 | `NODE_KEY` | blank; `install.sh` makes one, `update.sh` adds one to an older node | 64 hex characters | This node's private key. Its ID is a short hash of the public key, shown in Set up › Sharing, in `planetai status` and in `GET /health`, and everything the node pushes to its parent is signed with it. The parent pins the node's name to the key the first time it hears from it. Keep a copy of `.env` somewhere that is not the backup share: a node that loses the key is a new node. `planetai children` lists the nodes pushing to a parent. See [Federation](federation.md). | env only · secret |
@@ -233,7 +238,7 @@ backups and the pictures folder. See [Storage](storage.md).
 | `EXPORT_ENABLED` | `1` | `1`, `0` | Each night writes yesterday's `exports/<node>/YYYY-MM-DD.json`: hourly means, cells, alerts and ρ, never raw. | bootstrap |
 | `IPFS_PUBLISH` | `0` | `1`, `0` | Adds each export to IPFS and records the CID in `exports/<node>/CIDS.txt`. `planetai ipfs` turns it on. | bootstrap |
 | `APP_PORT` | `8080` | port | The host port, on every interface. Change it if 8080 is taken. | bootstrap |
-| `COMPOSE_PROFILES` | blank | `mqtt`, `agent`, `ipfs`, `reticulum`, `grafana` | Which optional containers run. Set by `planetai meshtastic`, `agent local`, `ipfs`, `reticulum` and `grafana`; leave it alone. | bootstrap |
+| `COMPOSE_PROFILES` | blank | `mqtt`, `agent`, `ipfs`, `reticulum`, `grafana`, `models` | Which optional containers run. Set by `planetai meshtastic`, `agent local`, `ipfs`, `reticulum`, `grafana` and `models pull`; leave it alone. | bootstrap |
 | `GRAFANA_BIND` | `127.0.0.1` | address | Where Grafana listens. `0.0.0.0` opens it to the network; set `GRAFANA_ADMIN_PASSWORD` first. Set up › System shows it. See [Grafana](grafana.md). | bootstrap |
 | `GRAFANA_PORT` | `3000` | port | Grafana's port. | bootstrap |
 | `GRAFANA_ADMIN_PASSWORD` | blank = `admin` | text | The password of Grafana's `admin` login. Set up says only whether it is set. | bootstrap, secret |
@@ -253,8 +258,9 @@ backups and the pictures folder. See [Storage](storage.md).
 ## Pack keys
 
 Every key a `pack.yaml` declares, with the default it ships. All are kind `pack`. A code pack reads them only with
-`PACKS_ALLOW_CODE=1`, except `bali-air-dispatch` and `index`, official packs with their own switch, which run on
-`BAD_ENABLED=1` and on `INDEX_PLACE` being set, alone.
+`PACKS_ALLOW_CODE=1`, except `bali-air-dispatch`, `index`, `predict` and `calibrate`, official packs with their own
+switch, which run on `BAD_ENABLED=1`, on `INDEX_PLACE` being set, on `PREDICT_MODEL` being set and on
+`CALIBRATE_PAIRS` naming a pair, alone.
 
 | Setting | Pack | Default | Meaning |
 |---|---|---|---|
@@ -262,6 +268,7 @@ Every key a `pack.yaml` declares, with the default it ships. All are kind `pack`
 | `BAD_RADIUS_KM` | bali-air-dispatch | `15`; bali preset `8` | How far out the ring reaches. Also `/nearby.radius_km`. |
 | `BAD_MIN_SEPARATION_M` | bali-air-dispatch | `150` | A station closer than this is taken to be the node's own hardware. |
 | `BAD_EXCLUDE` | bali-air-dispatch | blank | Station ids that are ours and the rules above missed. |
+| `BAD_INCLUDE` | bali-air-dispatch | blank | Station ids the ring keeps at any distance, for a public station one of your sensors sits beside ([Corrections](calibrate.md)). Stale, malfunctioning and your own polled devices still drop. |
 | `BAD_INCLUDE_INDOOR` | bali-air-dispatch | `0` | `1` keeps stations the archive suspects are indoors. |
 | `MAKE_ENABLED` | make | `0` | Off on purpose: the Fab Lab Network directory it reads is not openly licensed. Read [packs/make/README.md](../../packs/make/README.md) first. Needs `PACKS_ALLOW_CODE=1`. |
 | `MAKE_RADIUS_KM` | make | `50` | How far to look for a fab lab, in km. |
@@ -305,15 +312,21 @@ Every key a `pack.yaml` declares, with the default it ships. All are kind `pack`
 | `ENERGY_HA_TOKEN` | energy | blank | A long-lived access token from Home Assistant. Masked once saved. |
 | `ENERGY_HA_SOLAR`, `ENERGY_HA_GRID`, `ENERGY_HA_BATTERY` | energy | blank | Entity ids of the panels' power, the power drawn from the grid and the battery's, in W or kW. |
 | `ENERGY_PANEL_KW`, `ENERGY_HOUSE_KWH_DAY`, `ENERGY_PANEL_PR` | energy | `2`, `9`, `0.75` | The Today box's roof size, daily use and performance ratio. Placeholders: set your own. |
+| `SUPPLY_SOURCES` | supply | blank | The sources of this place's water in order of use, separated by `;`, each `name \| kind \| holds \| origin`. Kind is piped, truck, well, spring, rain or bottled; holds is steady, fails at times, fails often or blank; origin is `lat,lon`, the name of a water work on the public map, or blank. Name a company or a kind of seller, never a person. Needs `PACKS_ALLOW_CODE=1`. |
+| `SUPPLY_RADIUS_KM` | supply | `25` | Half-width of the square of water works read from the public map, in km. |
+| `SUPPLY_REFRESH_DAYS` | supply | `30` | How often the public map is read again, in days. |
 | `HYDRO_RADIUS_KM` | hydro | `25` | Half-width of the square of rivers and basins kept around the node, in km. Needs `PACKS_ALLOW_CODE=1`. |
 | `INDEX_PLACE` | index | blank | The Fab City Index place this node belongs to, a slug from `packs/index/places.json`. The pack runs when it is set. `planetai place` suggests the nearest and `planetai place <slug>` sets it. |
 | `INDEX_URL` | index | `https://index.fab.city` | Where the pack reads the place's file. The request is the slug and nothing about the house. |
 | `INDEX_REFRESH_HOURS` | index | `24` | How often the place's file is read again. |
 | `COAST_MAX_KM` | coast | `30` | Refuses to report if the nearest ocean grid cell is further than this. Also a runtime key (public), and it moves the dashboard's drawn footprint too. |
+| `CALIBRATE_PAIRS` | calibrate | blank | Sensors to correct against a better one beside them, one pair per `;`: `<sensor> <the better sensor> <metric> <since> [<until>]`, as `sc-19874 sc-19236 pm25 2026-08-30`. Blank is off. The corrected number is shown on the Data page only; rules, alerts, cells and the export keep the measured one. See [Corrections](calibrate.md). |
 
-Two pack settings are read but declared in no `pack.yaml`, so they are env only: `OVERPASS_URL` (default
-`https://overpass-api.de/api/interpreter`, the place pack's Overpass endpoint) and `BAD_BACKFILL_DAYS` (default
-`0`, the size of the one-off `planetai run nearby backfill`, whose argument overrides it).
+Three pack settings are read but declared in no `pack.yaml`, so they are env only: `OVERPASS_URL` (default
+`https://overpass-api.de/api/interpreter`, the place pack's Overpass endpoint), `BAD_BACKFILL_DAYS` (default
+`0`, the size of the one-off `planetai run nearby backfill`, whose argument overrides it) and `MODELS_URL` (default
+`http://models:8080`, where the predict pack reaches the models container). Set up does not show `MODELS_URL` and
+no agent can change it, because it decides where every series the pack forecasts is sent.
 
 The Reticulum bridge's own paths, `RETICULUM_DATA` (`/data`), `RETICULUM_CONFIGDIR` (`/etc/reticulum`) and
 `NODE_API_URL` (`http://app:8080`), are set by `docker-compose.yml`. Nothing to set by hand.
@@ -340,12 +353,11 @@ decide.
 
 ## Known gaps
 
-> **Gap in v0.92.0.** `REPORT_DEPTH` is declared, validated and offered in Set up, and nothing reads it.
+> **Gap in v0.93.0.** `REPORT_DEPTH` is declared, validated and offered in Set up, and nothing reads it.
 
-> **Gap in v0.92.0.** Three runtime keys are stored and shown as in force when set from the dashboard, and a reader
-> ignores the database value. `/presence`, the only reader of `NODE_KIND`, reads the environment. The Reticulum
-> bridge reads `ACT_TOKEN` and `RETICULUM_ALERT_DESTINATIONS` from its own environment (the app itself does read the
-> `ACT_TOKEN` override). Set these in `.env` and restart.
+> **Gap in v0.93.0.** `ACT_TOKEN` is stored and shown as in force when set from the dashboard, and the Reticulum
+> bridge ignores the database value: it reads the token from its own environment when its container is created. Set
+> it in `.env` and run `planetai reticulum`.
 
 ## Where this leads
 

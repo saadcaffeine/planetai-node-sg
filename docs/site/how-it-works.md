@@ -1,11 +1,11 @@
 # How it works
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 A node is two containers on one machine. `db` is Postgres with PostGIS, reachable only from the machine itself.
-`app` is one Python process that answers the HTTP API on port 8080 and runs fifteen loops in the background, a
-sixteenth when the Reticulum bridge is on. Five more containers are optional: the Mosquitto broker for radios and
-DIY sensors, the `agent` container for the Telegram bot, the Reticulum bridge, an IPFS node for the export and
-Grafana, with a one-shot `grafana-role` that makes its login. Everything a node
+`app` is one Python process that answers the HTTP API on port 8080 and runs fifteen loops in the background, two more on a
+community node and one more when the Reticulum bridge is on. Six more containers are optional: the Mosquitto broker for radios and
+DIY sensors, the `agent` container for the Telegram bot, the Reticulum bridge, an IPFS node for the export, the
+`models` container that the `predict` pack forecasts in, and Grafana, with a one-shot `grafana-role` that makes its login. Everything a node
 does is one of those loops or one of the API's answers, and this page follows a reading through all of it.
 
 ![The containers on the machine, and what they reach outside](img/containers.svg "The app and the database always run; the dashed containers run only when their profile is on.")
@@ -74,7 +74,7 @@ Assistant.
 
 When a person does something about it, that is a row in `actions`, and it can come from five places: the
 dashboard's **I did this** (which needs `ACT_TOKEN` or `ADMIN_TOKEN` in the browser), `planetai act`,
-`/act <id> <what you did>` in Telegram, the MCP `act` tool, or an `act <id>` message over Reticulum. A rule's buttons
+`/act <id> <what you did>` in Telegram, the MCP `act` tool, or a `done <id>` message over Reticulum. A rule's buttons
 are a sixth, on Telegram with `TELEGRAM_BUTTONS=1` and under What to do on Now: each press is a row with a `choice`. An agent
 drafts and never dispatches, so nothing is recorded as done without that row.
 
@@ -109,8 +109,8 @@ A pack's `cells.yml` computes the other Index cells the node has the data to fil
 | rules and report | 60 s | writes the [report](report.md) if its hour is due, then runs every rule as `planetai_ro` |
 | hourly means | hourly | fills `readings_1h_done` with the finished hours, the last 26 every hour and all of them on the first run after a start and of each local day; `readings_1h` reads it |
 | usual for the hour | hourly | rebuilds `usual_by_hour`, each room's usual for each local hour over the fourteen complete days before today, which the event rules read |
-| push aggregates | hourly | if `PARENT_API_URL` is set, posts the last two hours of hourly means to the parent's `/aggregates` |
-| push events | hourly | if `PARENT_API_URL` is set, posts this node's alert timestamps of the last 36 hours to the parent's `/events` |
+| push aggregates | hourly | if `PARENT_API_URL` is set, posts the last two hours of hourly means to the parent's `/aggregates`, outdoor sensors only unless `PARENT_INDOOR=on` |
+| push events | hourly | if `PARENT_API_URL` is set, posts this node's alert timestamps of the last 36 hours to the parent's `/events`, a room's alerts only with `PARENT_INDOOR=on` |
 | shared maps | 60 s | if `PARENT_API_URL` is set, sends each shared Place map that changed since it last went up, and the picture of a photo somebody here pressed Send on, to the parent's `/place/maps/received` and `/place/photos/received` |
 | drawings counted | hourly | once a local day, writes how many drawings the household has made and how much ground they cover to the private sensor `place-gis`. Nothing is written until something is drawn |
 | release check | hourly | unless `UPDATE_CHECK=off`, asks planetai.fab.city which version is current and says so in `/health`, the page's top bar and once per version on Telegram. It installs nothing |
@@ -120,7 +120,9 @@ A pack's `cells.yml` computes the other Index cells the node has the data to fil
 | introduced species | hourly | only with the `eyes` pack on and `SPECIES_MATCH=on`: once a week reads the country's GRIIS checklist from GBIF |
 | others' records | hourly | only with the `eyes` pack on and `SPECIES_MATCH=on`: once a week counts GBIF's open records in each of the node's seven res-8 cells |
 | what the house learned | hourly | once a local day, in its first hour: what worked, what is usual, the alerts that may not fit, and the diary's entries |
-| Reticulum | 300 s | only with `RETICULUM_URL` set: asks the bridge for its health and the peers it has heard, for `/health.reticulum`. The bridge itself turns an `act <id>` message into `POST /actions` |
+| subscribers' feeds | 2 min | only on a community node: turns the queued feed lines into one Telegram message per subscriber, holding all but a fire upwind in quiet hours and dropping a line held 12 hours |
+| weekly message | 10 min | only on a community node: on Mondays from 07:00 local, queues the weekly message once, for the subscribers who picked it |
+| Reticulum | 300 s | only with `RETICULUM_URL` set: asks the bridge for its health and the peers it has heard, for `/health.reticulum`. The bridge itself turns an answer, `done <id>` or `not now e<id>`, into `POST /actions` |
 
 With `MQTT_HOST` set, one more thread subscribes to the broker for Meshtastic radios, DIY sensors and the
 topics a loaded pack's `hooks.py` names in `MQTT_TOPICS` (the `smartcitizen` pack's `device/sck/#`). That pack
@@ -178,7 +180,8 @@ Everything else leaves only when somebody here turns it on:
 
 | what | when | what the other side learns |
 |---|---|---|
-| Reticulum presence | `RETICULUM_PRESENCE=1` | a coarse H3 cell, resolution 3 by default and never finer than 6 |
+| Reticulum presence | `RETICULUM_PRESENCE=1` | the node's name, its LXMF address and a coarse H3 cell, resolution 3 by default and never finer than 6 |
+| the Fab City hub | answering yes to `Let other PLANETAI nodes see this node?` in `planetai setup` or `planetai reticulum` | the hub, node #1 in Bali, sees the node's name and LXMF address, and the rough area only with presence on; never a reading |
 | live map tiles | `MAP_TILES=on` | which square of the planet the browser showing the dashboard is looking at, at resolution 8 and coarser |
 | an online model | `AGENT_PREFER` is `fallback` or `strongest` and an online key is set | the question asked of the bot or the ask pane, and the node's answers to the model's tool calls. At the default, `private`, both use a model on this machine or your own network |
 | species names | Name species with GBIF (`SPECIES_MATCH=on`) | a finding's scientific name; the weekly reads tell GBIF the country and the shapes of the seven cells |
@@ -216,10 +219,10 @@ by aggregation. No agent dispatches without a human row in `actions`. No layer r
 function. No scale is skipped: a city aggregator is built from nodes, not declared from above. The longer
 form, with the staging from one node to a bioregion, is [Architecture](architecture.md).
 
-> **Gap in v0.92.0.** Some of that staging is not built. The Act layer in `ARCHITECTURE.md` ends in a
+> **Gap in v0.93.0.** Some of that staging is not built. The Act layer in `ARCHITECTURE.md` ends in a
 > fabrication ticket when a decision is physical; there is no such ticket and no `fabricate` stage, and no job
 > has been handed to a workshop. The `make` pack, off until `MAKE_ENABLED=1`, only names the nearest fab lab.
-> Nodes finding each other (`docs/SPEC_discovery.md`) is not built. The second ρ, which would ask whether the
+> Nodes finding each other on a tailnet (`docs/SPEC_discovery.md`) is not built; they hear each other through the Fab City hub on Reticulum instead (`docs/SPEC_hub.md`), and what a node hears is a name and a rough area. The second ρ, which would ask whether the
 > reading recovered (`docs/SPEC_rho.md`), is Phase 1 with nothing built. A decision on the dashboard is one
 > person deciding for one node; how several households' decisions become a street's is not on a node at all.
 

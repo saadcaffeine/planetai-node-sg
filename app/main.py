@@ -20,6 +20,7 @@ import threading
 import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -35,11 +36,13 @@ import buttons
 import cells
 import actions as _act
 import events_pg
+import feeds
 import fundamentals
 import basemap
 import ground
 import index
 import identity
+import placewords
 import learn
 import issues.api
 from issues import geometry as _geo
@@ -49,6 +52,7 @@ import report
 import settings
 import sources
 import store
+import weekly
 
 log = logging.getLogger("planetai")
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
@@ -66,7 +70,7 @@ MQTT_HOST = os.getenv("MQTT_HOST", "").strip()                 # set by `planeta
 MQTT_USER, MQTT_PASS = os.getenv("MQTT_USER", ""), os.getenv("MQTT_PASS", "")
 def MESH_INDOOR():
     return {x.strip() for x in settings.get("MESH_INDOOR_NODES", "").split(",") if x.strip()}
-from auth import (AGG_TOKEN, PARENT, PARENT_TOKEN, SHARE_LEVEL, ACT_TOKEN, _SHARE_OFF, _SHARE_OPEN, _SHARE, _CHILD_WRITES, _node_tokens, _is_local, _bearer_ok, _pull_ok, _shows_private, _admin)  # noqa: E402,F401 — tokens, the share allowlists and the checks (app/auth.py)
+from auth import (AGG_TOKEN, PARENT, PARENT_TOKEN, SHARE_LEVEL, ACT_TOKEN, _SHARE_OFF, _SHARE_OPEN, _SHARE, _COMMUNITY_READS, _CHILD_WRITES, _node_tokens, _is_local, _bearer_ok, _pull_ok, _shows_private, _admin)  # noqa: E402,F401 — tokens, the share allowlists and the checks (app/auth.py)
 RETICULUM_URL = os.getenv("RETICULUM_URL", "").strip()       # the reticulum bridge, e.g. http://reticulum:4243
 from channels import (TG, MESH_ALERTS, MESH_GATEWAY_NUM, mesh_state, tg_state,  # noqa: E402,F401
                       mesh_send, notify)  # Telegram, the mesh, LXMF (app/channels.py); Home Assistant is packs/home-assistant
@@ -268,10 +272,23 @@ def _quiet(level: str) -> bool:
     return (a <= h or h < b) if a > b else (a <= h < b)
 
 
+def rule_text(rule: dict, loc: str) -> str:
+    """The template a rule speaks with on this node. A private node reads `message:` (a feed_only rule's row says its
+    feed line). A community node speaks to a place, never to a household: the rule's `community:` line, else its feed
+    line, already written for subscribers, else its message with the house words swapped."""
+    house = placewords.is_house()
+    msg = (rule.get("message") or rule.get("feed")) if house else \
+        (rule.get("community") or rule.get("feed") or rule.get("message"))
+    tmpl = (msg.get(loc) or msg.get("en") or "") if isinstance(msg, dict) else str(msg or "")
+    return tmpl if house else placewords.swap(tmpl, loc)
+
+
 def act_hint(alert_id) -> str:
     """How this household closes the loop on alert N. `/act N` is a reply to the Telegram bot, which exists only when the
     agent container runs (planetai agent local); on every other node the words are `planetai act N`. A tester who
     replied /act to a bot that was not there heard nothing back (BETA review, 8.2)."""
+    if not placewords.is_house():   # a community node sends feeds; nobody answers its alerts
+        return ""
     bot = "agent" in os.getenv("COMPOSE_PROFILES", "")
     return f"/act {alert_id}" if bot else f"planetai act {alert_id}"
 
@@ -356,7 +373,8 @@ def _morning(cur, due, used: int) -> str:
         cur.execute("""SELECT kind, key, issue, status, statement FROM learnings
                        WHERE status_since = %s AND status IN ('holding', 'weakening', 'gone')""", (due.date(),))
         changed = learn.rank(cur.fetchall(), household._people())
-        return learn.morning([kept[p] for p in periods if p in kept], changed, LOCALE(), 4000 - used)
+        # a digest with no readings says "this house's own sensors": a community node says this place's
+        return placewords.say(learn.morning([kept[p] for p in periods if p in kept], changed, LOCALE(), 4000 - used), LOCALE())
     except Exception as e:  # noqa: BLE001
         log.warning("morning memory skipped: %s", type(e).__name__)
         return ""
@@ -373,13 +391,16 @@ HOURLY_INSERT = ("INSERT INTO readings_1h_done (bucket, sensor_id, metric, mean,
                  "GROUP BY 1, 2, 3")
 
 
+_HOURLY = threading.Lock()   # one rebuild at a time: two full ones at once insert the same hours
+
+
 def refresh_hourly() -> None:
     """The last 26 hours every hour, which catches a late push or a radio that caught up; the whole table on the first
     run after a start and on the first run of each local day, which catches a backfill or a deletion. One transaction,
     so a reader sees the old hours until the new ones are in. A full rebuild took 0.6 s on a copy of node #1."""
     today = _local_now().date().isoformat()
     full = state.get("hourly_full_on") != today
-    with db() as con, con.transaction(), con.cursor() as cur:
+    with _HOURLY, db() as con, con.transaction(), con.cursor() as cur:
         since = "-infinity" if full else (datetime.now(timezone.utc) - timedelta(hours=26)).isoformat()
         cur.execute(HOURLY_DELETE, {"since": since})
         cur.execute(HOURLY_INSERT, {"since": since})
@@ -405,6 +426,9 @@ def run_rules() -> None:
     # still record an alerts row (the dashboard, rho and Home Assistant read those) but no longer send. Every other
     # rule, core sensor_silent included, sends as before.
     replaced = {r["id"].split("/", 1)[0] for r in rules if r.get("kind")} if mode == "events" else set()
+    # Buttons ride only when the bot has announced itself, and never on a community node: it sends feeds, and
+    # nobody answers its alerts.
+    bot = settings.num("TELEGRAM_BUTTONS", 0) and placewords.is_house()
     cands = []
     with db() as con, con.cursor() as cur:
         try:
@@ -414,8 +438,19 @@ def run_rules() -> None:
         for rule in rules:
             if rule.get("kind") and mode == "rules":
                 continue                  # kinded rules belong to the event engine (docs/SPEC_alerts.md)
+            if rule.get("feed_only") and placewords.is_house():
+                continue                  # a rule that exists only to feed subscribers has nothing to do on a private node
+            if rule.get("community") is False and not placewords.is_house():
+                continue                  # a rule about rooms: a community node measures none and never speaks of them
             try:
-                rows = index.run_ro(cur, rule["sql"])      # as planetai_ro: a rule can read everything but settings, and write nothing
+                # as planetai_ro: a rule can read everything but settings, and write nothing. A rule that needs a
+                # setting names it under `params:` and reads it as %(name)s; every other rule runs unbound, so a
+                # literal % in its SQL (LIKE 'a%') is never taken for a placeholder.
+                if rule.get("params"):
+                    rows = index.run_ro(cur, rule["sql"], {n: settings.num(k, int((settings.defaults().get(k) or {}).get("default") or 0))
+                                                           for n, k in rule["params"].items()})
+                else:
+                    rows = index.run_ro(cur, rule["sql"])
             except Exception as e:  # noqa: BLE001
                 log.warning("rule %s failed: %s", rule.get("id"), e)
                 continue
@@ -434,9 +469,9 @@ def run_rules() -> None:
                     continue
                 # `buttons` is the rule's question, not a word for the message: it leaves the row before the format,
                 # and normalize is the only reading of it (an invalid column costs the buttons, never the alert).
+                feed_row = dict(row)
                 btns = buttons.normalize(row.pop("buttons", None))
-                msg = rule["message"]
-                tmpl = msg.get(LOCALE()) or msg.get("en") if isinstance(msg, dict) else str(msg)
+                tmpl = rule_text(rule, LOCALE())
                 # {line} is the one placeholder the row never carries: it is the rule's own line,
                 # named by watch.over and printed bare (35, not 35.0), so an alert can say whose
                 # line it is (docs/SPEC_language.md rule 10) without a second copy of the number.
@@ -447,7 +482,7 @@ def run_rules() -> None:
                     text = tmpl.format(**line_f, act="{act}", **{k: ("—" if v is None else v) for k, v in row.items()})
                 except (KeyError, ValueError, TypeError):
                     text = tmpl
-                level = rule.get("level", "info")
+                level = "info" if rule.get("feed_only") else rule.get("level", "info")
                 cur.execute("INSERT INTO alerts (rule_id, sensor_id, level, text, buttons) VALUES (%s,%s,%s,%s,%s) RETURNING id",
                             (rule["id"], sid, level, text, json.dumps(btns) if btns else None))
                 alert_id = cur.fetchone()["id"]
@@ -456,10 +491,16 @@ def run_rules() -> None:
                 if "{act}" in text:
                     text = text.replace("{act}", act_hint(alert_id))
                     cur.execute("UPDATE alerts SET text = %s WHERE id = %s", (text, alert_id))
+                if rule.get("feed"):
+                    try:                  # a feed line never stops the alert; a savepoint keeps its SQL error from the transaction
+                        with con.transaction():
+                            feeds.enqueue(cur, rule, feed_row, sid, _local_now())
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("feed line failed: %s", type(e).__name__)
                 # what interrupts a person: act always; warn if ALERT_LEVEL allows; info only in a briefing (it is
                 # recorded either way, and appears on the dashboard). Quiet hours hold everything but act.
                 floor = {"act": 2, "warn": 1, "info": 0}
-                send = (rule["id"].split("/", 1)[0] not in replaced
+                send = (not rule.get("feed_only") and rule["id"].split("/", 1)[0] not in replaced
                         and floor.get(level, 0) >= floor.get(settings.get("ALERT_LEVEL", "act"), floor["act"]) and not _quiet(level))
                 if send:
                     # No id, and nothing asking to be told. The node watches what happens next (v0.39) instead of
@@ -467,9 +508,11 @@ def run_rules() -> None:
                     # act alerts got an answer, nine of them in two dashboard batch-clicks a day later.
                     # Buttons ride only when the bot has announced itself, as for events; they are stored either way.
                     kb = buttons.telegram_rows(btns, alert_id, settings.get("ALERT_LOCALE", "en") or "en") \
-                        if btns and settings.num("TELEGRAM_BUTTONS", 0) else None
-                    notify(level, text, keyboard=kb, home=_alert_home(rule["id"]) if level == "act" else "")
-                packs.emit("on_alert", level, text, alert_id)
+                        if btns and bot else None
+                    notify(level, text, keyboard=kb, home=_alert_home(rule["id"]) if level == "act" else "",
+                           answer=str(alert_id))
+                if not rule.get("feed_only"):     # a feed line is for subscribers, never Home Assistant
+                    packs.emit("on_alert", level, text, alert_id)
         if mode in ("shadow", "events"):
             try:
                 decided = events_pg.run(cur, cands, mode, _local_now())
@@ -484,9 +527,10 @@ def run_rules() -> None:
                         # set by agent_loop on startup): a node without the agent container sends the
                         # same message bare (SPEC_alerts §7).
                         kb = _event_keyboard(m.event.id, settings.get("ALERT_LOCALE", "en") or "en") \
-                            if m.event.id and settings.num("TELEGRAM_BUTTONS", 0) else None
+                            if m.event.id and bot else None
                         notify(m.event.level, text, keyboard=kb,
-                               home=_alert_home(m.event.issue) if m.event.level == "act" else "")
+                               home=_alert_home(m.event.issue) if m.event.level == "act" else "",
+                               answer=f"e{m.event.id}" if m.event.id else "")
 
 
 def _alert_home(issue: str) -> str:
@@ -511,22 +555,45 @@ def _event_keyboard(event_id: int, locale: str) -> list:
 
 
 # ---------------------------------------------------------------- hourly push (child → parent)
+def _parent_rooms() -> bool:
+    """PARENT_INDOOR: do the rooms go to the parent. Anything but `on` is off."""
+    return settings.get("PARENT_INDOOR", "off").strip().lower() == "on"
+
+
+# A rule reads a room when its SQL names `indoor` without a NOT in front: `local AND indoor`, `s.indoor`, `bool_and(a.indoor)`.
+# ponytail: read off the SQL text; give rules a `rooms:` key if one ever reads a room without the word.
+_READS_ROOMS = re.compile(r"(?<!NOT )(?<![\w.])(?:\w+\.)?indoor\b")
+
+
 def push_aggregates() -> None:
     if not PARENT():          # the function, not the setting: a bare PARENT is always truthy
         return
     # Custody only: a peer's station or a model sampled here is context for this house, never the district's own
     # measurement, and the parent stores everything it receives as kind='child', which is custody. `indoor`
     # travels so the parent's outdoor means leave the kitchen out, as this node's do.
+    # Rooms stay home unless the keeper turns PARENT_INDOOR on: the parent stores what it receives, and a room's
+    # hourly mean on somebody else's disk is the rhythm of a home.
+    rooms = _parent_rooms()
     with db() as con, con.cursor() as cur:
         cur.execute("SELECT r.bucket, r.sensor_id, r.metric, r.mean, r.min, r.max, r.n, s.indoor FROM readings_1h r "
                     "JOIN sensors s ON s.sensor_id = r.sensor_id "
-                    "WHERE r.bucket > now() - interval '2 hours' AND s.custody AND " + packs.public_sql("r"))
+                    "WHERE r.bucket > now() - interval '2 hours' AND s.custody AND " + packs.public_sql("r")
+                    + ("" if rooms else " AND NOT s.indoor"))
         rows = [{**r, "bucket": r["bucket"].isoformat()} for r in cur.fetchall()]
     r = _post_parent("/aggregates", {"schema": AGGREGATES_V0, "node": NODE, "rows": rows, "scale": os.getenv("NODE_SCALE", "community")})
     if r:
         log.info("pushed %d hourly rows to parent", len(rows))
         try:
-            maps.take_asks(r.json())   # the parent's asks for a shared photo come back in its answer (light GIS §14)
+            answer = r.json()
+        except ValueError:
+            answer = {}
+        answer = answer if isinstance(answer, dict) else {}
+        # what the Node door says goes up, and to whom (Tomas, 25 Nov 2026): a parent older than v0.93 does not say its
+        # name, so `node` stays None and the page says "its community node"
+        state["parent"] = {"node": answer.get("node"), "at": datetime.now(timezone.utc).isoformat(),
+                           "sensors": len({x["sensor_id"] for x in rows})}
+        try:
+            maps.take_asks(answer)   # the parent's asks for a shared photo come back in its answer (light GIS §14)
         except Exception as e:  # noqa: BLE001
             log.warning("photo asks from parent: %s", e)
 
@@ -567,14 +634,21 @@ def push_events() -> None:
     """
     if not PARENT():
         return
+    # A room's alerts stay home on the same switch as its means (Tomas, 22 Nov 2026): the rule id and the minute it was
+    # raised and answered are the same rhythm. Off, an alert goes up only if its sensor is marked outside, or, where
+    # it has no sensor row (`node`, a pair, a sensor since removed), if its rule is loaded here and reads no room.
+    rooms = _parent_rooms()
+    outdoor_rules = [] if rooms else [r["id"] for r in packs.load_rules() if not _READS_ROOMS.search(r.get("sql") or "")]
     with db() as con, con.cursor() as cur:
         cur.execute("""SELECT a.id, a.rule_id, a.level, a.ts,
                               min(f.ts) FILTER (WHERE f.stage = 'acknowledged') AS responded_at,
                               min(f.ts) FILTER (WHERE f.stage = 'acted')        AS acted_at,
                               min(f.ts) FILTER (WHERE f.stage = 'measured')     AS measured_at
                        FROM alerts a LEFT JOIN actions f ON f.alert_id = a.id
-                       WHERE a.ts > now() - interval '36 hours'
-                       GROUP BY a.id, a.rule_id, a.level, a.ts""")
+                       LEFT JOIN sensors s ON s.sensor_id = a.sensor_id
+                       WHERE a.ts > now() - interval '36 hours'"""
+                    + ("" if rooms else " AND NOT coalesce(s.indoor, a.rule_id <> ALL(%s::text[]))") + """
+                       GROUP BY a.id, a.rule_id, a.level, a.ts""", () if rooms else (outdoor_rules,))
         rows = [{"alert_id": str(r["id"]), "rule": r["rule_id"], "level": r["level"],
                  # rule ids are namespaced <pack>/<id>, so the pack IS the domain tag and there is nothing
                  # to invent: a parent can weigh rho for air apart from rho for heat by reading it.
@@ -734,8 +808,8 @@ def check_registry() -> None:
 def check_firmware() -> None:
     """Every six hours, bring this node's copy of the workbench's firmware up to date (app/firmware.py), so the
     workbench flashes with no internet. UPDATE_CHECK=off asks nothing, the same switch as the registry read."""
-    if settings.get("UPDATE_CHECK", "on") == "off":
-        return
+    if settings.get("UPDATE_CHECK", "on") == "off" or placewords.role() == "private":
+        return          # the workbench is a community node's; a private node keeps no firmware
     import firmware
 
     def get(u: str) -> bytes:
@@ -870,11 +944,117 @@ def load_channel_roles() -> int:
     return len(rows)
 
 
+
+
+# Schema 0.69 (init.sql `data_cuts`). The figures below are measured from the middle of the node's res-8 cell. Their
+# rows written before this release are removed once, in one transaction with the mark, by the first poll of this code,
+# before any adapter writes, because update.sh applies the schema while the code before it is still running. Only the
+# substation and plant rows with a decimal go. A second run finds the mark and does nothing. The packs rewrite their
+# sensors' rows at the next poll; the older distance keys and the distance in the two sea names go now, so nothing
+# waits for one. A lab loses its fetch stamp too, which makes the make pack read the directory again at its next poll.
+CUT_METRICS = ("nearest_school_m", "nearest_health_m", "nearest_market_m", "nearest_worship_m",
+               "fires_nearest_km", "fires_nearest_bearing", "fires_upwind_km", "fires_upwind_bearing",
+               "fires_local_24h", "fires_region_24h", "fires_local_upwind", "fires_region_upwind",
+               "frp_local_mw", "frp_region_mw", "river_m")
+CUT_WHOLE = ("substation_km", "large_plant_km")
+_IN_CUT, _IN_WHOLE = (", ".join(f"'{m}'" for m in ms) for ms in (CUT_METRICS, CUT_WHOLE))   # constants, never input
+CUT_MARK = "INSERT INTO data_cuts (name) VALUES ('cell-middle') ON CONFLICT DO NOTHING RETURNING name"
+CUT_ROWS = (
+    f"DELETE FROM readings WHERE metric IN ({_IN_CUT}) OR (metric IN ({_IN_WHOLE}) AND value <> round(value))",
+    f"DELETE FROM readings_1h_done WHERE metric IN ({_IN_CUT}) OR (metric IN ({_IN_WHOLE}) "
+    "AND (mean <> round(mean) OR min <> round(min) OR max <> round(max)))")
+CUT_SENSORS = (
+    "UPDATE sensors SET meta = meta - 'km' WHERE kind = 'sensor' AND NOT local AND meta ? 'km'",    # a station pack's km
+    "UPDATE sensors SET meta = meta - 'km_from_node' WHERE sensor_id = 'forecast-bmkg' AND meta ? 'km_from_node'",
+    "UPDATE sensors SET meta = meta - 'distance_km' WHERE sensor_id IN ('forecast-marine', 'marine-point') AND meta ? 'distance_km'",
+    "UPDATE sensors SET meta = meta - 'distance_km' - 'fetched' WHERE kind = 'facility' AND source = 'fablabs-io'",
+    "UPDATE sensors SET meta = meta - 'sentence' - 'largest' WHERE sensor_id = 'hydro-point'",
+    "UPDATE sensors SET name = 'Open-Meteo Marine forecast, nearest sea cell' WHERE sensor_id = 'forecast-marine'",
+    "UPDATE sensors SET name = regexp_replace(name, '^Sea, [0-9]+ km off ', 'Sea, nearest cell ') WHERE sensor_id = 'marine-point'")
+
+
+# DuckDB has no to_regclass; information_schema answers on both.
+CUT_TABLE = ("SELECT count(*) AS n FROM information_schema.tables "
+             "WHERE table_schema = current_schema() AND table_name = 'data_cuts'")
+
+
+def _first(cur):
+    """The first value of the first row, or None: a dict row (the node's) or a tuple (DuckDB's)."""
+    rows = cur.fetchall()
+    if not rows:
+        return None
+    return next(iter(rows[0].values())) if isinstance(rows[0], dict) else rows[0][0]
+
+
+def cut_at(cur):
+    """When the cut ran, or None: none recorded yet, or a database with no data_cuts table."""
+    cur.execute(CUT_TABLE)
+    if not _first(cur):
+        return None
+    cur.execute("SELECT cut_at FROM data_cuts WHERE name = 'cell-middle'")
+    return _first(cur)
+
+
+def _after_cut(ts, cut) -> bool:
+    """True when a row stamped ts (a datetime or its ISO string) was written after the cut. With no cut, never."""
+    return cut is not None and (datetime.fromisoformat(ts) if isinstance(ts, str) else ts) >= cut
+
+
+def cut_once(cur) -> bool | None:
+    """The cut, if this node has not had it: True when it ran, None on a database with no data_cuts table, where it
+    does nothing. The mark and the removal share the caller's transaction."""
+    cur.execute(CUT_TABLE)
+    if not _first(cur):
+        return None
+    cur.execute(CUT_MARK)
+    if not cur.fetchall():
+        return False
+    for sql in CUT_ROWS + CUT_SENSORS:
+        cur.execute(sql)
+    return True
+
+
+def _cut() -> None:
+    """cut_once on the first poll of a process; a failure is said once and asked again at the next poll."""
+    if state.get("cut"):
+        return
+    try:
+        with db() as con, con.transaction(), con.cursor() as cur:
+            ran = cut_once(cur)
+        state["cut"] = True
+    except Exception as e:  # noqa: BLE001; polling goes on; the cut is asked again next time
+        if not state.get("cut_said"):
+            log.warning("the one-time cut did not run (%s: %s); asked again at the next poll", type(e).__name__, e)
+            state["cut_said"] = True
+        return
+    if ran is None:
+        log.warning("the one-time cut did not run: this database has no data_cuts table (planetai update applies it)")
+    elif ran:
+        log.info("the one-time cut removed the past rows of %d figures", len(CUT_METRICS) + len(CUT_WHOLE))
+        try:
+            refresh_hourly()      # now, so no hourly mean read from the removed rows a moment before stays
+        except Exception as e:  # noqa: BLE001; the hourly loop rebuilds within the hour
+            log.warning("the hourly means were not rebuilt after the cut (%s: %s)", type(e).__name__, e)
+
+
 def poll_sources() -> None:
+    _cut()
     poll_once(hc)
 
 
 _STARTED = False
+
+
+def feeds_send() -> None:
+    """One send pass over the feed queue (app/feeds.py), on its own cursor."""
+    with db() as con, con.cursor() as cur:
+        feeds.send_pass(cur, _local_now(), _quiet("info"))
+
+
+def feeds_weekly() -> None:
+    """The weekly message, queued Mondays from 07:00 local (app/feeds.py), on its own cursor."""
+    with db() as con, con.cursor() as cur:
+        feeds.weekly_job(cur, _local_now())
 
 
 def start() -> None:
@@ -894,6 +1074,7 @@ def start() -> None:
         load_channel_roles()
     except Exception as e:  # noqa: BLE001  — a node whose schema predates 0.22 has no channel_roles table yet
         log.warning("channel roles: %s", e)
+    _warn_kind_row()
     if MQTT_HOST:
         mesh_counts_load()                  # singapore-node: the mesh text counts survive a restart
         threading.Thread(target=mqtt_thread, daemon=True, name="mqtt").start()
@@ -912,8 +1093,23 @@ def start() -> None:
     loop(_pack_job("eyes", "check_griis"), 3600, delay=90)     # the eyes pack's weekly reads, while it is on
     loop(_pack_job("eyes", "check_others"), 3600, delay=120)
     loop(check_learn, 3600, delay=180)
+    if not placewords.is_house():   # checked once, at start: a community node sends its subscribers' feeds
+        loop(feeds_send, 120, delay=90)
+        loop(feeds_weekly, 600, delay=200)
     if RETICULUM_URL:
         loop(presence.poll_reticulum, 300, delay=20)
+
+
+def _warn_kind_row() -> None:
+    """One line when an older node left NODE_KIND in the settings table: the role is .env's, so the row is ignored."""
+    try:
+        with db() as con, con.cursor() as cur:
+            cur.execute("SELECT 1 FROM settings WHERE key = 'NODE_KIND'")
+            if cur.fetchone():
+                log.warning("a NODE_KIND row in the settings table is ignored: the role is NODE_KIND in .env, "
+                            "and planetai update moves the row there")
+    except Exception:  # noqa: BLE001 — no database yet: nothing to warn about
+        pass
 
 
 # ---------------------------------------------------------------- http
@@ -965,12 +1161,16 @@ def _house_labels() -> list[tuple[str, str]]:
         with db() as con, con.cursor() as cur:   # its own read, not q(): the routes' tests count q's statements
             cur.execute("SELECT room, name, source_name FROM sensors WHERE local AND kind = 'sensor'")
             rows = [dict(r) for r in cur.fetchall()]
+            cur.execute("SELECT sensor_id FROM sensors WHERE kind = 'child'")
+            kids = [r["sensor_id"] for r in cur.fetchall()]
     except Exception:  # noqa: BLE001 — no database: nothing to swap, and nothing of the house to leak either
         return _HOUSE["map"]
     rooms = sorted({(r.get("room") or "").strip() for r in rows} - {""})
     names = sorted({(r.get(k) or "").strip() for r in rows for k in ("name", "source_name")} - {""} - set(rooms))
     pairs = [(x, f"Room {chr(65 + i)}" if i < 26 else f"Room {i + 1}") for i, x in enumerate(rooms)]
     pairs += [(x, f"Sensor {i + 1}") for i, x in enumerate(names)]
+    # a child's kit id, which a stranger could look up on its platform's public page, becomes a home nearby (25 Nov 2026)
+    pairs += [(sid, a) for sid, (a, _n) in _child_names(kids).items()]
     _HOUSE.update(at=time.time(), map=sorted(pairs, key=lambda p: -len(p[0])))
     return _HOUSE["map"]
 
@@ -1005,6 +1205,45 @@ def _unlabelled(text: str) -> str:
     return text
 
 
+# A community node may hold indoor sensors (a house that became a community node keeps its kits): a reader without a
+# token never sees one. "Indoor" is the node's own indoor sensors and a child's (PARENT_INDOOR=on sends them up).
+_INDOOR = {"at": 0.0, "ids": set(), "names": set()}
+
+
+def _indoor_ids() -> set[str]:
+    """The ids of the indoor sensors, this node's own and its children's, re-read every settings.TTL seconds; a failed
+    read keeps the last.
+    Their names ride along in _INDOOR["names"]: an alert event names its rooms by either."""
+    if time.time() - _INDOOR["at"] < settings.TTL:
+        return _INDOOR["ids"]
+    try:
+        with db() as con, con.cursor() as cur:   # its own read, not q(): the routes' tests count q's statements
+            cur.execute("SELECT sensor_id, name, source_name FROM sensors WHERE indoor AND (local OR kind = 'child')")
+            rows = cur.fetchall()
+            ids = {r["sensor_id"] for r in rows}
+            names = {r.get(k) for r in rows for k in ("name", "source_name")} - {None, ""}
+    except Exception:  # noqa: BLE001 — no database: no route answers from it either
+        return _INDOOR["ids"]
+    _INDOOR.update(at=time.time(), ids=ids, names=names)
+    return ids
+
+
+def _stranger_on_community(request) -> bool:
+    """The one gate: a community node, and a reader with no token and not on this machine."""
+    return (request is not None and not placewords.is_house()
+            and not getattr(request.state, "share_trusted", False))
+
+
+def _drop_indoor(obj, ids: set[str]):
+    """A copy of obj without the sensors in ids, at any depth: a dict in a list whose sensor_id is one of them goes,
+    and so does a dict key that is one of them (/stats is keyed by sensor)."""
+    if isinstance(obj, list):
+        return [_drop_indoor(x, ids) for x in obj if not (isinstance(x, dict) and x.get("sensor_id") in ids)]
+    if isinstance(obj, dict):
+        return {k: _drop_indoor(v, ids) for k, v in obj.items() if k not in ids}
+    return obj
+
+
 @app.middleware("http")
 async def _share_level(request, call_next):
     """SHARE_LEVEL decides what a request with no token may read. The levels are in settings.RUNTIME["SHARE_LEVEL"];
@@ -1023,7 +1262,9 @@ async def _share_level(request, call_next):
         return await call_next(request)
     level = SHARE_LEVEL()
     exact, prefixes = _SHARE.get(level, _SHARE_OFF)
-    if request.url.path not in exact and not request.url.path.startswith(prefixes):
+    community_read = (level == "open" and request.method == "GET" and request.url.path in _COMMUNITY_READS
+                      and not placewords.is_house())
+    if not community_read and request.url.path not in exact and not request.url.path.startswith(prefixes):
         from fastapi.responses import JSONResponse
         openable, open_prefixes = _SHARE_OPEN
         # Only offer the setting when changing it would actually answer THIS path. /version, /backups and the rest
@@ -1035,11 +1276,25 @@ async def _share_level(request, call_next):
         return JSONResponse(status_code=403, content={"error":
             f"this node is set to SHARE_LEVEL={level}, so {request.url.path} answers only this machine or a request "
             f"carrying a token. {fix}"})
+    from fastapi.responses import JSONResponse, Response
+    # a stranger's /ask is gated in app/ask.py: the Wall's paragraph answers, nothing else does
     resp = await call_next(request)
     if "application/json" not in resp.headers.get("content-type", ""):
         return resp
-    from fastapi.responses import Response
-    body = _unhoused(b"".join([c async for c in resp.body_iterator]), request.url.path)
+    body = b"".join([c async for c in resp.body_iterator])
+    if _stranger_on_community(request):
+        # Before the label swap: a kit named by its id (Smart Citizen, /ingest) would have its id swapped too
+        ids = _indoor_ids()
+        # never read: fail closed rather than answer with indoor rows in it. /health carries no sensor row and is
+        # what says the node is up, so it still answers.
+        if not _INDOOR["at"] and request.url.path != "/health":
+            return JSONResponse(status_code=503, content={"error": "the node is starting; try again in a moment"})
+        if ids:
+            try:
+                body = json.dumps(_drop_indoor(json.loads(body), ids)).encode()
+            except ValueError:
+                pass
+    body = _unhoused(body, request.url.path)
     headers = {k: v for k, v in resp.headers.items() if k.lower() != "content-length"}
     return Response(body, status_code=resp.status_code, headers=headers)
 
@@ -1068,6 +1323,8 @@ app.add_middleware(_GZipButMCP, minimum_size=1000, compresslevel=5,
 app.include_router(issues.api.router)  # GET /issues and /issues/fixtures/<name>; see app/issues/
 import ask  # noqa: E402 — GET /ask/status, POST /ask, GET /docs/search: the dashboard's ask pane
 app.include_router(ask.router)
+import subscribers  # noqa: E402 — POST /subscribers/*: the community bot's subscriber store, admin only (app/subscribers.py)
+app.include_router(subscribers.router)
 app.include_router(basemap.router)  # GET /ground/*: the map kept on this node's disk (app/basemap.py)
 for _r in packs.routers():           # GET /forecast, /nearby: each official pack's routes.py, 404 while that pack is off
     app.include_router(_r)
@@ -1105,6 +1362,10 @@ def health(request: Request):
             "schema": schema, "uptime_s": int(time.time() - STARTED),
             **_published_position(bool(getattr(request.state, "share_trusted", False))),
             "city": os.getenv("NODE_CITY", ""),
+            # what people call this place (PLACE_NAME), the node's name when it is empty: the Place report's title
+            "place": settings.get("PLACE_NAME", "").strip() or NODE,
+            # what the node is for (NODE_KIND, default home): the doors speak as a house or as a place (app/placewords.py)
+            "kind": placewords.kind() or "home",
             # Named, never `**state`: state is the timers' scratchpad, and spreading it sent every reader at every
             # share level the programme's node list, the bot's username and, with SPECIES_MATCH on, 12 kB of GBIF
             # maps, every ~20 s from every screen. The keys below are docs/site/api.md's list for this route.
@@ -1128,6 +1389,10 @@ def health(request: Request):
             # can go further: the documentation, the MCP endpoint (token-gated) and this node's own /llms.txt.
             "docs": DOCS_URL, "mcp": "/mcp", "llms": "/llms.txt",
             **({"mesh": mesh_state} if MQTT_HOST else {}),
+            # where this node's hourly means go, when it has a parent: when they last went and how many sensors, to
+            # anyone; the parent's name only to a reader this node trusts (Tomas, 25 Nov 2026)
+            **({"parent": {**{"node": None, "at": None, "sensors": None}, **state.get("parent", {}),
+                           **({} if getattr(request.state, "share_trusted", False) else {"node": None})}} if PARENT() else {}),
             **{k: v for d in packs.collect("status") if isinstance(d, dict) for k, v in d.items()},  # packs/smartcitizen: direct
             **({"reticulum": presence.reticulum_state} if RETICULUM_URL else {})}
 
@@ -1207,12 +1472,8 @@ def _coarse(lat, lon):
     """A point snapped to the centre of its resolution-8 cell, three decimals; two decimals without h3."""
     if lat is None or lon is None:
         return lat, lon
-    try:
-        import h3  # noqa: PLC0415
-        clat, clon = h3.cell_to_latlng(h3.latlng_to_cell(float(lat), float(lon), 8))
-        return round(clat, 3), round(clon, 3)
-    except Exception:  # noqa: BLE001
-        return round(float(lat), 2), round(float(lon), 2)
+    clat, clon = ground.middle(float(lat), float(lon))   # its own two decimals without h3
+    return round(clat, 3), round(clon, 3)
 
 
 def _public_rows(rows: list[dict]) -> list[dict]:
@@ -1220,7 +1481,7 @@ def _public_rows(rows: list[dict]) -> list[dict]:
     within a radius, never within a separation of it (packs/bali-air-dispatch), and the make pack its labs within
     MAKE_RADIUS_KM. Against the public lists those come from, the edge of either cut traces a circle through the house.
     So only what every point of the house's cell would have kept is shown, each judged from the cell's centre with the
-    limits widened by how far the house can be from it, and a lab's `distance_km` is from the centre too. Rows with
+    limits widened by how far the house can be from it, and a lab's `distance_km` is whole km from the centre too. Rows with
     `local` set (the house's own) pass untouched: the caller places them. Copies; `rows` is not changed."""
     lat, lon = float(os.getenv("NODE_LAT", 0) or 0), float(os.getenv("NODE_LON", 0) or 0)
     if not (lat or lon):
@@ -1240,7 +1501,7 @@ def _public_rows(rows: list[dict]) -> list[dict]:
         if r.get("kind") == "facility":
             if d > labs_m:
                 continue
-            r = {**r, "meta": {**(r.get("meta") or {}), "distance_km": round(d / 1000, 1)}}
+            r = {**r, "meta": {**(r.get("meta") or {}), "distance_km": round(d / 1000)}}   # whole km, as packs/make stores it
         elif r.get("source") in gone or (r.get("source") in srcs
                                          and not circ + sep_m + wall.ROUNDED_M < d <= far_km * 1000 - circ):
             continue
@@ -1280,6 +1541,12 @@ _META_PUBLIC_FACILITY = _META_PUBLIC + (
     "distance_km", "url", "registry_slug", "snapshot", "fetched")
 
 
+def _meta_public(r: dict) -> dict | None:
+    """A row's `meta` as an untrusted reader sees it: _META_PUBLIC, or _META_PUBLIC_FACILITY for a facility."""
+    allow = _META_PUBLIC_FACILITY if r.get("kind") == "facility" else _META_PUBLIC
+    return {k: v for k, v in (r.get("meta") or {}).items() if k in allow} or None
+
+
 @app.get("/sensors")
 def sensors_(request: Request):
     """Every sensor this node reads, its position, and where its numbers come from.
@@ -1289,7 +1556,7 @@ def sensors_(request: Request):
     it stays private until it is named here.
 
     For a caller that is neither on this machine nor carrying a token, the position of this household's own sensors
-    (`custody`) is the centre of their resolution-8 cell and every other position is rounded to 3 decimals, and `meta` is cut to _META_PUBLIC. On a real node that drops `host`,
+    (`custody`) is the centre of their resolution-8 cell, a model's or the map's row stands at the centre of its own cell, and every other position is rounded to 3 decimals, and `meta` is cut to _META_PUBLIC. On a real node that drops `host`,
     `firmware`, `mesh_node`, `gateway`, `channel`, `root_topic` and `topic` — an AirGradient row otherwise hands a
     stranger on the WiFi `{"host": "airgradient_84fce6.local", "model": "I-9PSL", "firmware": "3.1.9"}` next to a
     room name and five decimals of position."""
@@ -1303,16 +1570,50 @@ def sensors_(request: Request):
     for r in rows:
         r.pop("room", None); r.pop("source_name", None)   # which room is which is the household's
         # This household's own instruments stand in its house, so an untrusted reader gets the cell's centre
-        # for them (R25). Everything else here is a public station, a model point or a lab, whose position is
-        # public at its source; three decimals is what it always was.
+        # for them (R25). A model's sample and the map's summary are taken at the node's own point, so they stand
+        # in the house too: each gets the centre of its own cell, which for a row at the node's point is the point
+        # /health publishes. By kind, never by distance: a row written at install, or by a pack since switched
+        # off, still stands where the node was then. A model's grid point elsewhere moves by under a cell.
+        # A station or a lab is public at its source; three decimals is what it always was.
         if r.get("custody"):
             r["lat"], r["lon"] = _own_point(r)
+        elif r.get("kind") in ("model", "map"):
+            r["lat"], r["lon"] = _coarse(r["lat"], r["lon"])
         else:
             for k in ("lat", "lon"):
                 r[k] = round(r[k], 3) if r[k] is not None else None
-        allow = _META_PUBLIC_FACILITY if r.get("kind") == "facility" else _META_PUBLIC
-        r["meta"] = {k: v for k, v in (r["meta"] or {}).items() if k in allow} or None
-    return rows
+        r["meta"] = _meta_public(r)
+    return _child_alias(rows)
+
+
+def _child_alias(rows: list[dict], child_ids: list[str] | None = None) -> list[dict]:
+    """A child's sensors as a reader without the token reads them (Tomas, 25 Nov 2026): "a home nearby", never the
+    child's node name or the kit number in its id, because a Smart Citizen kit's public page says where it stands. Its
+    figures still count wherever the node counts them. Numbered from the sensors table, so /sensors and /observations
+    give one sensor one alias: children by node name, then a child's sensors by id, from 1."""
+    if not any(r.get("kind") == "child" for r in rows):
+        return rows                                  # no child here: nothing to ask the database
+    if not placewords.is_house():   # a stranger's rows: a child's indoor ones go before the alias hides their ids
+        indoor = _indoor_ids()
+        rows = [r for r in rows if r.get("sensor_id") not in indoor]
+    if child_ids is None:
+        child_ids = sorted(r["sensor_id"] for r in q("SELECT sensor_id, kind FROM sensors WHERE kind = 'child'")
+                           if r.get("kind", "child") == "child")
+    alias = _child_names(child_ids)
+    return [{**r, "sensor_id": alias[r["sensor_id"]][0], "name": alias[r["sensor_id"]][1]}
+            if r.get("kind") == "child" and r.get("sensor_id") in alias else r for r in rows]
+
+
+def _child_names(child_ids) -> dict[str, tuple[str, str]]:
+    """{a child's sensor id: (its alias id, its alias name)}: children by node name, then a child's sensors by id,
+    numbered from 1. One numbering for /sensors, /observations, /export and every stranger's answer (_house_labels)."""
+    homes = sorted({i.split("/", 1)[0] for i in child_ids})
+    out = {}
+    for c, home in enumerate(homes, 1):
+        for s, sid in enumerate(sorted(i for i in child_ids if i.split("/", 1)[0] == home), 1):
+            out[sid] = (f"home-{c}/outdoor-{s}",
+                        f"a home nearby · outdoor {s}" if len(homes) == 1 else f"home {c} nearby · outdoor {s}")
+    return out
 
 
 @app.patch("/sensors/{sid}")
@@ -1433,9 +1734,15 @@ def trust():
 @app.get("/observations")
 def observations(request: Request, authorization: str = Header("")):
     """Latest value per slow-moving source: city statistics, model point samples, survey results. A survey's
-    `private` counts (the things a home keeps) answer the admin token only, and never an agent."""
-    return q("SELECT * FROM observations" + ("" if _shows_private(request, authorization) else " WHERE " + packs.public_sql("observations"))
+    `private` counts (the things a home keeps) answer the admin token only, and never an agent. A reader without a
+    token gets each row's `meta` cut as /sensors cuts it."""
+    rows = q("SELECT * FROM observations" + ("" if _shows_private(request, authorization) else " WHERE " + packs.public_sql("observations"))
              + " ORDER BY scale, sensor_id, metric")
+    if getattr(request.state, "share_trusted", False):
+        return rows
+    for r in rows:
+        r["meta"] = _meta_public(r)
+    return _child_alias(rows)   # a child is a home nearby to a stranger
 
 
 @app.get("/alerts")
@@ -1485,6 +1792,58 @@ def actions(limit: int = Query(500, ge=0, le=5000), stage: str = "", events: int
              "ORDER BY ts DESC LIMIT %s", limit)
 
 
+@app.get("/weekly")
+def weekly_(request: Request, metric: str = "", sensors: str = "", bad: str = "", high: str = "", weeks: str = "8",
+            lang: str = "en", wk: str = "", authorization: str = Header("")):
+    """The weekly sensor report for the sensors picked: the Report tab in Data (docs/site/grafana.md). The same five
+    queries as the keeper's Grafana report (app/weekly.py), every value bound. Without the admin token it offers the
+    outdoor sensors only, named by their names, and reads no private channel."""
+    private = _shows_private(request, authorization)
+    metrics_sql, offered_sql = weekly.offer_sql(private, packs.public_sql("r"))
+    metrics = {x["metric"] for x in q(metrics_sql)}
+    lang = "id" if lang == "id" else "en"
+    try:
+        metric = weekly.pick_metric(metric, metrics)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    n = weekly.weeks_of(weeks)
+    with db() as con, con.cursor() as cur:   # the session is in NODE_TZ (app/db.py), so weeks and days are the node's
+        cur.execute("SELECT date_trunc('week', now()) - make_interval(weeks => %s) AS t0, now() AS t1, "
+                    "date_trunc('week', now()) AS now_start", (n - 1,))
+        span = cur.fetchone()
+    starts = [(span["t0"].date() + timedelta(weeks=i)).isoformat() for i in range(n)]
+    wk, complete = weekly.pick_week(wk, starts, span["now_start"].date().isoformat())
+    base = {"lang": lang, "words": weekly.WORDS[lang], "metric": metric, "metrics": sorted(metrics), "sensors": [], "picked": [],
+            "full_day": weekly.FULL_DAY, "max_sensors": weekly.MAX_SENSORS, "parts": {}, "t0": span["t0"].isoformat(),
+            "t1": span["t1"].isoformat(), "week_starts": starts, "wk": wk, "wk_complete": complete,
+            "shareable": complete and metric in weekly.INDEX, "index": weekly.INDEX.get(metric),
+            "unit": " µg/m³" if metric in weekly.INDEX else "",
+            "area": os.getenv("NODE_CITY", "").strip().title(), "node": os.getenv("NODE_NAME", "").strip()}
+    if metric is None:   # nothing outdoors has reported yet: the page says so in its own words
+        return {**base, "bad": 15.0, "high": 55.0, "weeks": n, "bad_source": "reader"}
+    offered = q(offered_sql, metric)
+    try:
+        c = weekly.clean({"metric": metric, "sensors": sensors, "bad": bad, "high": high, "weeks": weeks, "lang": lang},
+                         metrics, {o["id"]: o["label"] for o in offered})
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    out = {**base, "sensors": offered, "picked": c["sensors"], "bad": c["bad"], "high": c["high"], "weeks": c["weeks"],
+           "bad_source": weekly.line_source(c["metric"], c["bad"])}
+    if not c["sensors"]:
+        return out
+    with db() as con, con.cursor() as cur:
+        params = {"t0": span["t0"], "t1": span["t1"], "metric": c["metric"], "sensors": c["sensors"], "bad": c["bad"], "high": c["high"]}
+        for part, sql_of in weekly.PARTS.items():
+            cur.execute(weekly.bind(sql_of(weekly.WORDS[c["lang"]]), private=private, public=packs.public_sql("r")), params)
+            out["parts"][part] = {"cols": [d.name for d in cur.description],
+                                  "rows": [[v.isoformat() if isinstance(v, datetime) else float(v) if isinstance(v, Decimal) else v
+                                            for v in r.values()] for r in cur.fetchall()]}
+    days = [dict(zip(out["parts"]["days"]["cols"], r)) for r in out["parts"]["days"]["rows"]]
+    out["summary"] = weekly.summarise(days, out["parts"]["weeks"]["rows"], out["parts"]["weeks"]["cols"], wk, c["metric"], c["bad"],
+                                      weekly.FULL_DAY, c["sensors"], {o["id"]: o["label"] for o in offered})
+    return out
+
+
 @app.get("/series")
 def series(request: Request, metric: str = "pm25", hours: int = Query(24, ge=1, le=168), authorization: str = Header("")):
     """Hourly means for the dashboard's strip: local indoor, everything outdoor (yours and references), and the
@@ -1500,12 +1859,13 @@ def series(request: Request, metric: str = "pm25", hours: int = Query(24, ge=1, 
               WHERE sensor_id = 'cams-point' AND metric = %s || '_model' AND ts > now() - make_interval(hours => %s) GROUP BY 1)
         SELECT h.bucket, r.indoor, r.outdoor, m.model FROM h LEFT JOIN r USING (bucket) LEFT JOIN m USING (bucket) ORDER BY h.bucket""",
         hours, metric, hours, metric, hours)
+    hide = _stranger_on_community(request)
     return {"metric": metric, "hours": hours, "buckets": [x["bucket"] for x in rows],
-            "indoor": [x["indoor"] for x in rows], "outdoor": [x["outdoor"] for x in rows], "model": [x["model"] for x in rows]}
+            "indoor": [None if hide else x["indoor"] for x in rows], "outdoor": [x["outdoor"] for x in rows], "model": [x["model"] for x in rows]}
 
 
 @app.get("/effect")
-def effect(days: int = Query(365, ge=1, le=3650)):
+def effect(request: Request, days: int = Query(365, ge=1, le=3650)):
     """Did the actions work, and how long did they take? Per rule, over this node's whole record.
 
     TWO DIFFERENT QUESTIONS WITH TWO DIFFERENT KINDS OF EVIDENCE, and they are reported apart because
@@ -1539,9 +1899,12 @@ def effect(days: int = Query(365, ge=1, le=3650)):
     live = index._live_rule_ids()
     if not live:
         return {"window_hours": round(win / 60), "rules": [], "note": "this node could not read its rule set"}
+    # a stranger on a community node gets no recovery of an indoor sensor: its alerts are left out
+    hide = sorted(_indoor_ids()) if _stranger_on_community(request) else []
     rows = q("""WITH a AS (SELECT id, ts, rule_id, sensor_id FROM alerts
                             WHERE level = 'act' AND rule_id = ANY(%s)
-                              AND ts > now() - make_interval(days => %s)),
+                              AND ts > now() - make_interval(days => %s)
+                              AND (sensor_id IS NULL OR sensor_id <> ALL(%s::text[]))),
                      act AS (SELECT alert_id, min(ts) AS t FROM actions WHERE stage = 'acted' GROUP BY alert_id),
                      -- only an act whose window has fully elapsed can be judged either way
                      j AS (SELECT a.rule_id, a.id, a.sensor_id, act.t AS acted_at,
@@ -1554,7 +1917,7 @@ def effect(days: int = Query(365, ge=1, le=3650)):
                            WHERE now() > act.t + make_interval(mins => %s))
                 SELECT rule_id, count(*) AS acted, count(*) FILTER (WHERE cleared) AS cleared
                 FROM j GROUP BY rule_id ORDER BY count(*) DESC, rule_id""",
-             live, days, win, win)
+             live, days, hide, win, win)
     watches = {r["id"]: r["watch"] for r in packs.load_rules()
                if isinstance(r, dict) and isinstance(r.get("watch"), dict)}
     out = []
@@ -1567,7 +1930,8 @@ def effect(days: int = Query(365, ge=1, le=3650)):
             # is an act made when the reading had come back on its own, which is a real and common thing and not
             # a nought-hour recovery.
             h = q("""WITH a AS (SELECT id, ts, sensor_id FROM alerts
-                                 WHERE level='act' AND rule_id = %s AND ts > now() - make_interval(days => %s)),
+                                 WHERE level='act' AND rule_id = %s AND ts > now() - make_interval(days => %s)
+                                   AND (sensor_id IS NULL OR sensor_id <> ALL(%s::text[]))),
                           act AS (SELECT alert_id, min(ts) AS t FROM actions WHERE stage='acted' GROUP BY alert_id),
                           e AS (SELECT a.id, act.t AS acted_at,
                                        (SELECT min(x.bucket) FROM readings_1h x
@@ -1582,7 +1946,7 @@ def effect(days: int = Query(365, ge=1, le=3650)):
                               ORDER BY extract(epoch FROM ok_at - acted_at) / 3600.0)
                               FILTER (WHERE ok_at IS NOT NULL
                                       AND ok_at > date_trunc('hour', acted_at)) AS median_hours
-                     FROM e""", r["rule_id"], days, w["metric"], w["over"])
+                     FROM e""", r["rule_id"], days, hide, w["metric"], w["over"])
             g = (h[0] if h else {}) or {}
             item["measured"] = int(g.get("measured") or 0)
             item["already"] = int(g.get("already") or 0)
@@ -1592,7 +1956,7 @@ def effect(days: int = Query(365, ge=1, le=3650)):
 
 
 @app.get("/shape")
-def shape(metric: str = "pm25"):
+def shape(request: Request, metric: str = "pm25"):
     """The day this place usually has: one hour-of-day mean per hour, over the whole record, indoor against outdoor.
 
     THE HOURS ARE LOCAL, and that is not incidental. `extract(hour FROM bucket)` answers in the session timezone, and
@@ -1626,8 +1990,29 @@ def shape(metric: str = "pm25"):
     # A day's shape wants a week behind it before an hourly mean means anything; a week-on-week comparison wants two;
     # a month wants two months to compare; a year wants a year. Nothing here is a forecast and nothing extrapolates.
     return {"metric": metric, "days": days, "first": d.get("first"), "last": d.get("last"),
-            "hours": [{"hour": r["hour"], "indoor": r["indoor"], "outdoor": r["outdoor"], "n": r["n"]} for r in rows],
+            "hours": [{"hour": r["hour"], "indoor": None if _stranger_on_community(request) else r["indoor"], "outdoor": r["outdoor"], "n": r["n"]} for r in rows],
             "windows": {"day": days >= 7, "week": days >= 14, "month": days >= 60, "year": days >= 365}}
+
+
+def _export_namer(child_ids):
+    """How /export names a row's sensor: the house's own as indoor-N / outdoor-N, a child's as a home nearby
+    (_child_names: the file is CC BY and `planetai ipfs` pins it, fetched as a trusted caller), a public reference
+    or a model by its id, which is public already."""
+    kids, alias, counts = _child_names(child_ids), {}, {"indoor": 0, "outdoor": 0}
+
+    def name(row):
+        if row.get("kind") == "child" and row["sensor_id"] in kids:
+            return kids[row["sensor_id"]][0]
+        if not row["local"]:
+            return row["sensor_id"]
+        if row["sensor_id"] not in alias:
+            k = "indoor" if row["indoor"] else "outdoor"; counts[k] += 1; alias[row["sensor_id"]] = f"{k}-{counts[k]}"
+        return alias[row["sensor_id"]]
+    return name
+
+
+EXPORT_ALERTS_SQL = """SELECT a.text, a.ts, a.rule_id, a.level, a.sensor_id
+                       FROM alerts a WHERE a.ts >= %s::date AND a.ts < %s::date + 1 ORDER BY a.ts"""
 
 
 @app.get("/export")
@@ -1644,19 +2029,20 @@ def export(day: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$")):
                   WHERE r.bucket >= %s::date AND r.bucket < %s::date + 1 AND """ + packs.public_sql("r")
                + " AND " + packs.open_sql("r") + """
                   ORDER BY r.bucket, r.sensor_id, r.metric""", day, day)
-    alias, counts = {}, {"indoor": 0, "outdoor": 0}
-    def name(row):
-        if not row["local"]:
-            return row["sensor_id"]                      # public references and models are public already
-        if row["sensor_id"] not in alias:
-            k = "indoor" if row["indoor"] else "outdoor"; counts[k] += 1; alias[row["sensor_id"]] = f"{k}-{counts[k]}"
-        return alias[row["sensor_id"]]
+    if not placewords.is_house():   # the file travels whoever asked: a community node's indoor sensors stay home
+        hourly = [r for r in hourly if not (r["indoor"] and (r["local"] or r["kind"] == "child"))]
+    kids = ([r["sensor_id"] for r in q("SELECT sensor_id FROM sensors WHERE kind = 'child'")]
+            if any(r.get("kind") == "child" for r in hourly) else [])
+    name = _export_namer(kids)
     rows = [{"t": r["bucket"], "sensor": name(r), "local": r["local"], "indoor": r["indoor"], "kind": r["kind"],
              "metric": r["metric"], "mean": r["mean"], "min": r["min"], "max": r["max"], "n": r["n"]}   # q() renders timestamps as ISO strings
             for r in hourly]
-    alerts_ = q("SELECT ts, rule_id, level, text FROM alerts WHERE ts >= %s::date AND ts < %s::date + 1 ORDER BY ts", day, day)
+    alerts_ = q(EXPORT_ALERTS_SQL, day, day)
+    if not placewords.is_house():
+        indoor = _indoor_ids()
+        alerts_ = [a for a in alerts_ if a.get("sensor_id") not in indoor]
     with db() as con, con.cursor() as cur:
-        cells_ = index.cells(cur); rho_ = index.rho(cur)
+        cells_ = index.cells(cur); rho_ = index.rho(cur); cut = cut_at(cur)
     _pos = _published_position()
     return {"schema": EXPORT_V0,
             "node": NODE, "city": os.getenv("NODE_CITY", ""), "scale": os.getenv("NODE_SCALE", "community"),
@@ -1664,7 +2050,9 @@ def export(day: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$")):
             "lat": _pos["lat"], "lon": _pos["lon"],
             "day": day, "generated": datetime.now(timezone.utc).isoformat(), "version": os.getenv("NODE_VERSION", ""),
             "licence": "CC BY 4.0", "hourly": rows,
-            "alerts": [{"t": a["ts"], "rule": a["rule_id"], "level": a["level"], "text": _unlabelled(a["text"].split("\n")[0])} for a in alerts_],
+            # only an alert raised after the cut (0.69) carries its text
+            "alerts": [{"t": a["ts"], "rule": a["rule_id"], "level": a["level"],
+                        "text": _unlabelled(a["text"].split("\n")[0]) if _after_cut(a["ts"], cut) else None} for a in alerts_],
             "cells": cells_, "rho": rho_, "offers": _offers()}
 
 
@@ -1687,7 +2075,7 @@ app.include_router(wall.router)
 
 
 @app.get("/report/latest")
-def report_latest():
+def report_latest(request: Request):
     """The last report this node wrote, sent or held. What the dashboard's Here band shows, and what the MCP tool
     `report_latest` returns. Open, like /alerts: it is the same sentences the household already received."""
     # by ts, not by due_local: a report written on request has no due hour, and ordering by that hid it here and
@@ -1699,10 +2087,16 @@ def report_latest():
     # exact implicitness this release is about. Every key is present and null when there is no report,
     # and `note` is added rather than substituted.
     r = rows[0] if rows else {}
+    hide = _stranger_on_community(request)
+    if rows and not hide and not getattr(request.state, "share_trusted", False):
+        # the text of a report written before the cut (0.69) stays with the household
+        with db() as con, con.cursor() as cur:
+            hide = not _after_cut(r["ts"], cut_at(cur))
     out = {"schema": REPORT_V0,
            "id": r.get("id"), "ts": r.get("ts"), "due_local": r.get("due_local"),
            "window_hours": r.get("window_hours"), "depth": r.get("depth"), "rung": r.get("rung"),
-           "text": r.get("text"), "sent": r.get("sent"), "held_quiet": r.get("held_quiet"),
+           # a community node's report is the keeper's, not public; the weekly report is
+           "text": None if hide else r.get("text"), "sent": r.get("sent"), "held_quiet": r.get("held_quiet"),
            "fallback_reason": r.get("fallback_reason"),
            # in the literal, None when there is a report: a key added by subscript is a key of the
            # document that does not appear in it, which tools/check_wire.py refuses for the same
@@ -1745,6 +2139,8 @@ def report_now(authorization: str = Header("")):
 def history(request: Request, sensor_id: str, metric: str, limit: int = Query(500, ge=1, le=5000), authorization: str = Header("")):
     """Every reading of one metric from one sensor, oldest first. For series that are not hourly: a yearly building count,
     a monthly refresh. `/sparks` is the hourly view; this is the raw one."""
+    if _stranger_on_community(request) and sensor_id in _indoor_ids():
+        return []                                   # what an unknown sensor answers
     return [{"ts": r["ts"], "value": r["value"]} for r in            # q() already renders timestamps as ISO strings
             q("SELECT ts, value FROM readings WHERE sensor_id=%s AND metric=%s"
               + ("" if _shows_private(request, authorization) else " AND " + packs.public_sql("readings"))
@@ -1859,6 +2255,14 @@ def get_export(node: str, name: str):
     p = EXPORTS / Path(node).name / Path(name).name
     if not (p.exists() and p.suffix == ".json"):
         raise HTTPException(404, "no such export")
+    if not placewords.is_house():
+        # a file written while this node was a house still names its indoor sensors; the file travels whoever asked
+        from fastapi.responses import JSONResponse
+        doc = json.loads(p.read_text())
+        if isinstance(doc, dict) and isinstance(doc.get("hourly"), list):
+            doc["hourly"] = [r for r in doc["hourly"] if not (isinstance(r, dict) and (
+                r.get("indoor") or str(r.get("sensor", "")).startswith("indoor-")))]
+        return JSONResponse(doc, headers={"content-disposition": f'attachment; filename="{p.name}"'})
     return FileResponse(p, media_type="application/json", filename=p.name)
 
 
@@ -1890,6 +2294,12 @@ def ui(layout: str = ""):
     return HTMLResponse(body, headers={"cache-control": "no-cache, must-revalidate"})
 
 
+def _community_only():
+    """The flasher and the firmware are a community node's: a private node answers 404, nothing links to them."""
+    if placewords.role() == "private":
+        raise HTTPException(404, "the workbench is on community nodes")
+
+
 @app.get("/workbench", include_in_schema=False)
 def workbench():
     """The sensors workbench (planetai.fab.city/sensors/, the same file). Served here it reads this node's /health,
@@ -1908,7 +2318,9 @@ def workbench():
     takes the doors' register, and sends a page opened on its own (the site's Connect) to /#data/workbench. The
     flasher is vendored under /static/vendor/, and the firmware comes from this node's own copy (app/firmware.py)
     once it has one; before that, from where the site reads it."""
-    from fastapi.responses import HTMLResponse
+    from fastapi.responses import HTMLResponse, RedirectResponse
+    if placewords.role() == "private":   # a private node's sensors are set up on its community node, or the site's copy
+        return RedirectResponse("https://planetai.fab.city/sensors/", status_code=308)
     f = STATIC / "workbench.html"
     if not f.exists():
         raise HTTPException(404, "the sensors workbench is not shipped in this build")
@@ -1940,6 +2352,7 @@ def workbench_flasher(name: str):
     """ESP Web Tools 10.4.0 (Apache-2.0), the workbench's flasher, vendored as the site vendors it, so the node flashes
     with no internet. A flat name in one folder, like /static/{name}: nothing a caller sends walks the filesystem."""
     from fastapi.responses import FileResponse
+    _community_only()
     p = STATIC / "vendor" / "esp-web-tools" / name
     if not re.fullmatch(r"[A-Za-z0-9_.-]+\.(js|txt)", name) or not p.is_file():
         raise HTTPException(404, "no such file")
@@ -1952,6 +2365,7 @@ def workbench_firmware(path: str):
     they answer at every SHARE_LEVEL, under /static/ like the page's other parts. The path must resolve inside the
     copy."""
     from fastapi.responses import FileResponse
+    _community_only()
     root = (OUT / "firmware").resolve()
     p = (root / path).resolve()
     if not p.is_relative_to(root) or not p.is_file():
@@ -2194,11 +2608,13 @@ def test_alert(authorization: str = Header("")):
         cur.execute("INSERT INTO alerts (ts, rule_id, sensor_id, level, text) VALUES (now(), 'gui/test', 'node', 'act', %s) RETURNING id", (text,))
         alert_id = cur.fetchone()["id"]
     how = act_hint(alert_id)
-    if es:
+    if not how:
+        closing = ""
+    elif es:
         closing = f"👉 Responde {how} para mostrarme cómo cierras el círculo." if how.startswith("/") else f"👉 En la terminal, {how} registra que cerraste el círculo."
     else:
         closing = f"👉 Reply {how} to show me how you close the loop." if how.startswith("/") else f"👉 In the terminal, {how} records that you closed the loop."
-    notify("act", f"{text}\n\n{closing}")      # the hint already carries the number; a bare #id on the end taught nothing
+    notify("act", f"{text}\n\n{closing}" if closing else text, answer=str(alert_id))   # the hint carries the number; a bare #id on the end taught nothing
     packs.emit("on_alert", "act", text, alert_id)
     return {"ok": True, "alert_id": alert_id}
 
@@ -2277,6 +2693,11 @@ def action(body: dict, request: Request, authorization: str = Header("")):
             raise HTTPException(403, "no ACT_TOKEN or ADMIN_TOKEN set on this node; run `planetai ui` to create one")
         if not _bearer_ok(authorization, *tokens):
             raise HTTPException(401, "closing a loop from off this machine needs Authorization: Bearer <ACT_TOKEN>")
+    # A community node sends feeds and nobody answers its alerts: no button, reply, act tool or curl records one.
+    # `decided` is a record, not an answer, and stays (docs/SPEC_decide.md section 6).
+    if not placewords.is_house() and (body.get("event_id") is not None or body.get("choice") is not None
+                                      or body.get("stage") != "decided"):
+        raise HTTPException(409, placewords.NO_ACT)
     if body.get("event_id") is not None:
         # An event's buttons (docs/SPEC_dashboard_events.md §3.2): the same tokens, the same refusals, one row.
         if body.get("alert_id") is not None:
@@ -2480,4 +2901,5 @@ def receive_aggregates(body: dict, request: Request, raw: bytes = Depends(_raw_b
             cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s,%s,%s,%s) "
                         "ON CONFLICT (sensor_id, metric, ts) DO UPDATE SET value = EXCLUDED.value",
                         (r["bucket"], sid, r["metric"], float(r["mean"])))
-    return {"accepted": len(rows), **maps.asks_for(child)}   # a home node is behind NAT: an ask goes down here (§14)
+    # its own name, so the child's Node door can say where its means went; a home node is behind NAT: an ask goes down here (§14)
+    return {"accepted": len(rows), "node": NODE, **maps.asks_for(child)}

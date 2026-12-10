@@ -30,6 +30,10 @@
     en: "🌅 Good morning from your node.\n\nIt kept watch through the night and is still listening to your sensors. If something matters today, you will hear about it here.\n\nAsk me anything about the air, the heat or the sea, whenever you like."
     id: "🌅 Selamat pagi dari node Anda.\n\nSemalam tetap berjaga dan masih mendengarkan sensor Anda. Kalau ada yang penting hari ini, Anda akan tahu dari sini.\n\nTanya apa saja tentang udara, panas, atau laut, kapan pun."
     es: "🌅 Buenos días desde tu nodo.\n\nHa hecho guardia toda la noche y sigue escuchando tus sensores. Si hoy pasa algo que importe, lo sabrás por aquí.\n\nPregúntame lo que quieras sobre el aire, el calor o el mar, cuando quieras."
+  community:                # said by a community node, to a place, never to a household
+    en: "🌅 Good morning from the node.\n\nIt kept watch through the night and is still listening to the sensors around here. If something matters today, you will hear about it here.\n\nAsk me anything about the air, the heat or the sea, whenever you like."
+    id: "🌅 Selamat pagi dari node.\n\nSemalam tetap berjaga dan masih mendengarkan sensor di sekitar sini. Kalau ada yang penting hari ini, Anda akan tahu dari sini.\n\nTanya apa saja tentang udara, panas, atau laut, kapan pun."
+    es: "🌅 Buenos días desde el nodo.\n\nHa hecho guardia toda la noche y sigue escuchando los sensores de la zona. Si hoy pasa algo que importe, lo sabrás por aquí.\n\nPregúntame lo que quieras sobre el aire, el calor o el mar, cuando quieras."
 
 
 # ================================================================ trust: whether the node's own sensors tell the truth
@@ -67,7 +71,7 @@
       GROUP BY 1, 2, 3, 4),
     -- Frozen means a day, not an evening. Every hourly bucket of the last 24 has to be there and flat
     -- (max - min = 0). The v0.35 form -- six flat hours out of 24, latest bucket flat too -- fired at dusk on
-    -- Ungasan Kit's light channel, which reads 0 from dusk to dawn: eleven flat hours ending in the latest
+    -- Sensor 5's light channel, which reads 0 from dusk to dawn: eleven flat hours ending in the latest
     -- bucket, every evening, on every kit with a light channel. Night in Kuta Selatan is under twelve hours, so
     -- a full day needs no metric-specific exception, and a channel that genuinely dies still matches after a day.
     frozen AS (

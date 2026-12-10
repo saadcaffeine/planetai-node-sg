@@ -26,6 +26,9 @@ NODE_TZ:
 NODE_ISSUES:
   default: "air,heat,land,coast"
   help: "What this place watches, most important first: air, heat, land, coast. The first issue is where the dashboard starts; whichever has something to say takes the top of it. A name nothing declares is ignored with a line in the log. Blank = every issue there is, in the packs' own order. The presets guess per place; change it. What matters here is decided by the people who live here."
+PLACE_NAME:
+  default: ""
+  help: "What people call this place, for example Ungasan. A community node's bot shows it on its subscribe card and at the top of the weekly message. Blank uses NODE_NAME."
 SC_DEVICES:
   default: ""
   help: "---- your sensor(s) — set at least one. See docs/sensors.md. ---- Smart Citizen (cloud API, no LAN needed). The number in smartcitizen.me/kits/<id>. Comma-separate several."
@@ -113,12 +116,21 @@ ALERT_ENGINE:
 ALERT_MAX_PER_DAY:
   default: "4"
   help: "With the event engine: pushes a day outside danger."
+RAIN_HEAVY_MM:
+  default: "50"
+  help: "A community node's rain feed says heavy rain when the forecast for the next 24 hours reaches this many mm. 50 mm is BMKG's heavy rain (hujan lebat); check it for your place."
 HOME_HAS:
   default: ""
   help: "What this home has, comma-separated: purifier, ac, fan, windows."
 PARENT_API_URL:
   default: ""
   help: "---- network (v0.2, leave empty on node #1) ---- http://<district-node>:8080  → hourly aggregates go up"
+PUBLIC_URL:
+  default: ""
+  help: "The address people outside your network use to open this node's report and Wall, for example its Tailscale Funnel link: https://…, no / at the end. The community bot's weekly message ends with it. Blank leaves the link out."
+PARENT_INDOOR:
+  default: "off"
+  help: "on = the hourly means of the rooms and the alerts they raise go to the parent too. off = outdoor sensors only."
 PARENT_TOKEN:
   default: ""
   help: "What this node presents to its parent, and what it demands from its own children. Without AGGREGATE_TOKEN this node accepts no children at all (POST /aggregates returns 403)."
@@ -308,3 +320,6 @@ AGENT_ONLINE_KEY:
 EYES_MODEL:
   default: ""
   help: "The image model (SPEC_eyes step 2): a vision model in this machine's Ollama that describes each image and lists what it finds. Local only; the picture never leaves. Blank = off. On 16 GB: qwen2.5vl:7b (ollama pull qwen2.5vl:7b). Each upload form has a Describe it box; Data, Images can describe any image again."
+PREDICT_MODEL:
+  default: ""
+  help: "The model the predict pack forecasts this node's own readings with. Blank = predict is off. `planetai models pull <name>` fetches the weights, once, and sets this; `planetai models rm <name>` blanks it. The names are in packs/predict/models.json."

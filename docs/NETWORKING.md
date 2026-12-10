@@ -1,5 +1,5 @@
 # Networking
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Three layers connect a node, each with one job.
 
@@ -31,11 +31,21 @@ enough for telemetry and one-line alerts. Everything about the radios is on [Rad
 ## Reticulum
 
 The bridge container gives the node an LXMF address. It lives in its own repository, [`fabcity/planetai-reticulum`](https://github.com/fabcity/planetai-reticulum), which
-`planetai reticulum` fetches at a pinned commit and builds on the node. `act <id>` sent from Sideband records an action, and alerts go
-to `RETICULUM_ALERT_DESTINATIONS`. With `RETICULUM_PRESENCE=1` it also announces, every half hour, the node's name
-and its H3 cell rounded to `RETICULUM_PRESENCE_RES` (3 by default, never finer than 6). It runs over TCP; an RNode
+`planetai reticulum` fetches at a pinned commit and builds on the node. On a private node an `act` alert ends with the answers it takes, `↩ done 45 · not now 45`, and an answer sent from Sideband, `done <id>`, records an action; a community node asks nobody to act, so its alerts carry no answers and it answers none. Alerts go
+to `RETICULUM_ALERT_DESTINATIONS`. With `RETICULUM_PRESENCE=1` it also announces the node's name, id, version, kind
+and its H3 cell rounded to `RETICULUM_PRESENCE_RES` (3 by default, never finer than 6), every half hour and again within a minute of any of them changing. It runs over TCP; an RNode
 LoRa interface is a commented block in its `config.tpl`, which becomes `config/reticulum/config`. `rns` and `lxmf` are pinned and are under the Reticulum License,
 which is not an open licence: [docs/decisions/2026-10-23-reticulum-licence.md](decisions/2026-10-23-reticulum-licence.md).
+
+Nodes hear each other through a hub ([SPEC_hub](SPEC_hub.md)). `planetai reticulum` asks whether to dial the Fab City
+hub, node #1. The last question of `planetai setup`, "Let other PLANETAI nodes see this node?", is the same choice, with
+no as the default there. On yes it writes a `[[Fab City hub]]` block into `config/reticulum/config`: a
+`PipeInterface` running `openssl s_client` to `fabalabbali.tail71245c.ts.net:443`, because Tailscale Funnel carries
+the hub's port 4242 and takes only TLS. Nothing opens on the dialling node's router. The hub's own bridge has
+`enable_transport = Yes`, and `curl localhost:4243/health` on any node lists its interfaces and whether each is up.
+`planetai doctor` fails its hub line when presence is on and the node dials no hub. With the bridge running,
+`planetai hello` sends this node's entry to the programme's inbox over Reticulum, with no GitHub account, and sends
+nothing until you type yes.
 
 ## What connects to what
 

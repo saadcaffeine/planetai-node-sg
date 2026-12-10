@@ -1,7 +1,7 @@
 # Packs that ship
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
-The twenty-eight core packs in `packs/`, five data and twenty-three code, hold everything the node knows about a place, and no
+The thirty-one core packs in `packs/`, five data and twenty-six code, hold everything the node knows about a place, and no
 rule in `app/` says what PM2.5 means for a household or where the nearest fab lab is. For each pack this page
 says what it reads, what it says, its rules and where each threshold comes from, its settings, and what it does
 not know. How a pack is built and loaded is on [Packs](packs.md). Wild packs, such as `xiaomi-air` and
@@ -10,16 +10,17 @@ added with `planetai packs add`.
 
 A pack is `code` when its folder has any `.py` file, and a code pack's adapter and hooks run only with
 `PACKS_ALLOW_CODE=1`; `make` also needs `MAKE_ENABLED=1` and `fire` `FIRE_ENABLED=1`. A pack that names its own
-`switch:` runs on that switch alone: `bali-air-dispatch` on `BAD_ENABLED`, `home-assistant` on `HA_DISCOVERY`, `index` on `INDEX_PLACE`,
-`smartcitizen`, `airgradient` and `purpleair` whenever their keys are set, and `air-quality` reads the CAMS model on
+`switch:` runs on that switch alone: `bali-air-dispatch` on `BAD_ENABLED`, `home-assistant` on `HA_DISCOVERY`, `index` on `INDEX_PLACE`, `predict` on `PREDICT_MODEL`,
+`smartcitizen`, `airgradient` and `purpleair` whenever their keys are set, `calibrate` once `CALIBRATE_PAIRS` names a
+pair, and `air-quality` reads the CAMS model on
 `OPENMETEO_ENABLED`, the key that ran it in the core. A pack's `routes.py` is mounted at start and answers 404 while
 the pack is off.
 
 | pack | kind | domain | rules | report | cells | scripts | settings |
 |---|---|---|---|---|---|---|---|
-| `air-quality` | code | air | 4 act, 2 warn; and the event engine's 3 act, 1 warn | | 3 | | `OPENMETEO_ENABLED` (declared by the core) |
+| `air-quality` | code | air | 4 act, 2 warn, 1 info for subscribers; and the event engine's 3 act, 1 warn | | 3 | | `OPENMETEO_ENABLED` (declared by the core) |
 | `heat` | data | heat | 2 act, 1 info; and the event engine's 3 act | | 1 | | |
-| `bali-air-dispatch` | code | air | none | | | | `BAD_ENABLED`, `BAD_RADIUS_KM`, `BAD_MIN_SEPARATION_M`, `BAD_EXCLUDE`, `BAD_INCLUDE_INDOOR` |
+| `bali-air-dispatch` | code | air | none | | | | `BAD_ENABLED`, `BAD_RADIUS_KM`, `BAD_MIN_SEPARATION_M`, `BAD_EXCLUDE`, `BAD_INCLUDE`, `BAD_INCLUDE_INDOOR` |
 | `home-assistant` | code | none | none | | | | `HA_DISCOVERY` (declared by the core) |
 | `smartcitizen` | code | air | none | | | | `SC_USER`, `SC_DEVICES`, `SC_EXCLUDE` (declared by the core) |
 | `airgradient` | code | air | none | | | | `AIRGRADIENT_HOSTS`, `SENSOR_INDOOR` (declared by the core) |
@@ -28,12 +29,14 @@ the pack is off.
 | `season` | code | air | 1 info | `record` | | `window` | |
 | `insight` | data | cross-domain | 2 info | `digest` | | | |
 | `cold-start` | data | cross-domain | 3 info | | | | |
-| `forecast` | code | weather | none | `ahead` | | `fetch` `status` `verify` `windfield` | `FORECAST_*` |
+| `calibrate` | code | cross-domain | none | | | | `CALIBRATE_PAIRS` |
+| `forecast` | code | weather | 2 info for subscribers | `ahead` | | `fetch` `status` `verify` `windfield` | `FORECAST_*`, `RAIN_HEAVY_MM` (declared by the core) |
 | `coast` | code | coast | 2 info | | 1 | | `COAST_MAX_KM` |
 | `surface-heat` | code | heat | none | `ground` | | | `SURFACE_HEAT_*` |
 | `earth` | code | land | none | | 1 | `fetch` `change` `frames` `status` `verify` `similar` | `EARTH_*` |
 | `terrain` | code | water | none | | | `coverage` `fetch` `verify` | `TERRAIN_*` |
 | `hydro` | code | water | none | | | `fetch` `verify` | `HYDRO_RADIUS_KM` |
+| `supply` | code | water | none | | | | `SUPPLY_*` |
 | `energy` | code | energy | none | | | | `ENERGY_*` |
 | `earth-engine` | code | land | none | | 1 | `timelapse` `verify` `basemap` | `EE_*`, `GROUND_SAT_WIDE_KM` |
 | `place` | code | place | 1 info | | 1 | `refresh` `gaps` `verify` `basemap` | `PLACE_*`, `GROUND_*` |
@@ -44,10 +47,18 @@ the pack is off.
 | `thingdata` | code | repair | 1 warn | | 2 | | `THINGDATA_*` |
 | `things` | code | things | none | | | | none (the Telegram bot's token, the core's) |
 | `eyes` | code | species | none | | | | `CAPTURES_DIR`, `EYES_MODEL`, `SPECIES_MATCH` (declared by the core) |
+| `predict` | code | cross-domain | none | | | | `PREDICT_MODEL` (declared by the core) |
 | `example-cooking-hours` | data | (none) | 1 info | | | | |
 
-That is 33 rules with a message (26, and the 7 only the event engine reads), 5 report contributors and 12
+That is 36 rules with a message (29, and the 7 only the event engine reads), 5 report contributors and 12
 cells. Every message is in `en`, `id` and `es`; the node picks `message[ALERT_LOCALE]` and falls back to `en`.
+Three of the 29 are `feed_only`: `air_unhealthy_around`, `heat_ahead` and `rain_ahead` run on a community node only
+and feed the people subscribed to it, and never send to a household. A rule with a `feed:` block (those three, and
+`heavy_swell`, `fire_near`, `fire_upwind_near` and `smoke_arriving`) also has a line in English and Bahasa Indonesia
+for those subscribers; [Feeds](feeds.md) says how they pick one.
+On a community node eight rules that read rooms (the three indoor and the spike rule in `air-quality`, the three in
+`heat`, and `insight/agreement`) carry `community: false` and are never sent there. Outdoor rules such as
+`outdoor_pm25_high` carry a `community:` message that speaks of the place, never of a house.
 Cooldowns below are in minutes, per `(rule, sensor_id)`. A report contributor (`contributes: report`) has no
 message and is never sent: its row goes into the report bundle under the rule's id.
 
@@ -84,6 +95,12 @@ sensors (`NOT local`, `kind='sensor'`, silent under 120 minutes), then the CAMS 
 | `outdoor_pm25_high` | act | 180 | a local outdoor sensor's 1-hour mean is over 55.5 |
 | `indoor_spike` | warn | 90 | an indoor 15-minute mean is at least 12 and at least 2.5 times the greater of its 24-hour mean and 2 |
 | `outdoor_spike` | warn | 90 | an outdoor sensor (local, or within about 0.03° of the node) silent under 60 minutes has a 15-minute mean of at least 15 and at least 2.5 times the greater of its 24-hour mean and 2 |
+
+One more rule is for a community node's subscribers only:
+
+| rule | level | cooldown | fires when |
+|---|---|---|---|
+| `air_unhealthy_around` | info | 1440 | at least 2 outdoor stations, the node's own, the public ones it reads and the signing children's, and their median 1-hour PM2.5 is over 55.5. Never a room, a model point or a private channel, and a child's station is called "a neighbour's station" |
 
 `indoor_pm25_high` and `outdoor_pm25_high` declare `watch:` on `pm25` at their own line, so `GET /effect` can
 say how long after an act the hourly mean came back under it. The other four have no single line to watch.
@@ -215,6 +232,7 @@ the archive's `/stations` list types it Government.
 | `BAD_RADIUS_KM` | `15`; the bali preset `8` | ring radius in km. 15 is the tightest that leaves `nearby` its two-station floor at node #1 with room to spare |
 | `BAD_MIN_SEPARATION_M` | `150` | a station closer to the node than this is excluded as the node's own kit |
 | `BAD_EXCLUDE` | empty | station ids excluded by hand |
+| `BAD_INCLUDE` | empty | station ids kept at any distance, for a public station one of your sensors sits beside |
 | `BAD_INCLUDE_INDOOR` | `0` | `1` keeps stations the archive marks `suspected_indoor` |
 
 It also reads `SC_USER`, `SC_DEVICES`, `SC_EXCLUDE` and `AIRGRADIENT_HOSTS`, to know which devices this node
@@ -224,8 +242,10 @@ already polls.
 
 It keeps the node's own kit out of the ring by four tests: identity (a device this node polls, at any
 distance), proximity (within `BAD_MIN_SEPARATION_M`), by hand (`BAD_EXCLUDE`), and one device on two networks
-(an AirGradient unit mirrored by OpenAQ, collapsed on the same name within the separation radius). It cannot
-know about a kit of yours it does not poll and that sits further away than the separation radius. One
+(an AirGradient unit mirrored by OpenAQ, collapsed on the same name within the separation radius). A station you
+put in `BAD_INCLUDE` skips proximity and the radius, so the node takes your word that it is someone else's, while
+identity and `BAD_EXCLUDE` still drop it. It cannot know about a kit of yours it does not poll and that sits
+further away than the separation radius. One
 function, `verdicts()`, decides, and `nearby`'s scripts and `GET /nearby?audit=1` call the same one.
 
 ## smartcitizen
@@ -235,6 +255,13 @@ ones in the household's account (`SC_USER`) that published in the last three day
 the house's own, so every one is stored `local`, indoor or outdoor from the kit's own `exposure`. And the kits and
 DIY nodes that publish straight to this node's broker (`device/sck/#`, set up with `planetai broker`), stored as
 `sck-<hash>` with source `smartcitizen-direct`, and passed on to smartcitizen.me for the tokens in `SC_FORWARD`.
+
+Some boxes carry two particle sensors, for example a DIY node with an HM-3301 and a SEN5X, and Smart Citizen calls
+both PM2.5. The node keeps both. The box's `pm25` is the first by sensor name from the API, and on the broker the
+first the firmware sends, which is the sensor a node stored before it kept two. The other is stored under the same
+sensor id as `pm25_sen5x`, `pm25_hm3301` or `pm25_pms5003`, with `pm1` and `pm10` the same way. These channels are
+`private`. The Data door shows them, and no rule, mean, Index cell, export or parent reads them, so one box is
+never counted as two. A second temperature or humidity sensor in a box is dropped.
 
 | | |
 |---|---|
@@ -335,7 +362,8 @@ when it is everywhere, and in the report when there is no ring worth the name.
 | Attribution | Bali Air Dispatch, baliairdispatch.com, and the network named in each row's `source` |
 
 The ring is every sensor with `sensors.source='baliairdispatch'` that is not local, is outdoor and has
-reported in the last 120 minutes.
+reported in the last 120 minutes. Its distances are measured from the middle of the node's res-8 cell, which the
+rules read as `planetai.clat` and `planetai.clon`, and the nearest station a message names is whole km away.
 
 ### Rules
 
@@ -358,7 +386,8 @@ fire; this way a wide ring asks for a bigger excursion and a tight one fires soo
 
 ### Settings
 
-The pack declares no `env:` of its own. The ring's settings are `bali-air-dispatch`'s (`BAD_*`, above), and its
+A reader without a token gets `GET /nearby` cut to the stations every point of the node's cell would keep, with whole
+km from the middle of the cell, and `?audit=1` is refused to it. The pack declares no `env:` of its own. The ring's settings are `bali-air-dispatch`'s (`BAD_*`, above), and its
 scripts read them too. One more is read by `backfill`:
 
 | setting | default | meaning |
@@ -483,10 +512,43 @@ The rules read `observations`, the view where models and portals land.
 The README reads a big gap in `sensor_vs_model` as the local signal a global model cannot see, and not as a
 sensor fault. Seeing that signal is the reason to run a node at all.
 
+## calibrate
+
+Corrects one sensor against a better one you name beside it, on the Data page only. It fits a straight line on the
+last 14 days and shows the corrected number while the line has been at least a tenth closer on days it never saw.
+How to name a pair, what the node checks and what was measured are on [Corrections](calibrate.md).
+
+| | |
+|---|---|
+| Kind | code, with a route and no adapter; its route answers on its own switch (`switch: [CALIBRATE_PAIRS]`) |
+| Domain | `cross-domain` |
+| Requires node | `>=0.93.0` |
+| Metrics | none of its own: it reads the hourly means of the two sensors in each pair |
+| Scales | community |
+| Needs | two sensors side by side, both indoors or both outdoors, that share an ambient, comparable metric. The Calibrate panel offers a pair within 10 m; a pair typed in Set up may be up to 50 m apart when both have coordinates |
+| Rules and cells | none: a corrected number is worked out when the page asks and stored nowhere |
+
+`GET /calibrate` reads `readings_1h`, `sensors` and `channel_roles`, 42 days for each pair, and writes nothing. It
+answers this machine or a node token only. The Data page shows its answer in its own tab, Corrections,
+and puts a mark on the sensor's row in Readings, which says whether the correction is shown.
+
+### Settings
+
+| setting | default | meaning |
+|---|---|---|
+| `CALIBRATE_PAIRS` | empty | the pairs, one per `;`: `<sensor> <the better sensor beside it> <metric> <since> [<until>]`. Empty is off |
+
+### What it does not know
+
+It does not know where a sensor stood. It takes your `since` and `until` on trust, and a sensor moved without a word to the node goes
+on being fitted against hours when the two were apart, unless its pin moves more than 50 m. It cannot tell the
+particle sensors of one Smart Citizen box apart, so pair only boxes with one. It was tested on PM2.5 from HM-3301
+and PMS5003 sensors against a SEN5X, on Smart Citizen's history, and has not run on any node or with a public station.
+
 ## forecast
 
 Official and model weather for this point over the next 72 hours, as context for reading the node's own air.
-It fetches and does not predict, and it never sends an alert. BMKG, Indonesia's meteorological agency, is the source
+It fetches and does not predict, and it never sends a household an alert. BMKG, Indonesia's meteorological agency, is the source
 that is on by default; Open-Meteo works anywhere and is off until the operator turns it on. Now draws it under
 [Next days](next-days.md).
 
@@ -507,9 +569,15 @@ that is on by default; Open-Meteo works anywhere and is off until the operator t
 |---|---|---|---|
 | `ahead` | (report) | | the next 24 hours from `readings` of `kind='model'` with `source IN ('forecast-bmkg','forecast-om')`: `wind_kmh`, `wind_from_deg`, `rain_mm`, `rain_from`, `lead_hours` |
 
-No rule here may grow a level or a message, and a test holds it to that. A forecast is wrong often, and wrong
-about tomorrow; there is nothing a household does at 9 pm because of rain predicted for tomorrow that it would
-not do by looking out of the window.
+`ahead` has no level and no message. A forecast is wrong often, and wrong about tomorrow; there is nothing a
+household does at 9 pm because of rain predicted for tomorrow that it would not do by looking out of the window. Two
+rules are `feed_only` and run on a community node only, from the forecast it already reads, for the people subscribed
+to heat and rain. They never send to a household.
+
+| rule | level | cooldown | fires when |
+|---|---|---|---|
+| `heat_ahead` | info | 1440 | between 06:00 and 09:00, tomorrow's highest feels-like temperature is above the 90th percentile of the daily highest of the last 30 days of the node's own forecasts, with at least 20 such days. The node holds no climate normals, so a hot spell's second week reads as usual |
+| `rain_ahead` | info | 1440 | the forecast rain of the next 24 hours, at the forecast point with the most, is at least `RAIN_HEAVY_MM` |
 
 ### Scripts
 
@@ -532,6 +600,7 @@ commands.
 | `FORECAST_POLL_HOURS` | `6` | how often the pack asks, whatever `POLL_SECONDS` is; each source keeps its own stamp in `out/forecast.<source>.last` across restarts, and one that fails is asked again after 30 minutes, and the wind field keeps a stamp of its own. Both publishers update a few times a day, and Open-Meteo's free tier is 10,000 calls a day per IP with each wind-field point counting as one |
 | `FORECAST_WIND_N` | `8` | points a side of the wind field: 8 × 8 |
 | `FORECAST_WIND_KM` | `30` | half-width of the wind field's square, in km |
+| `RAIN_HEAVY_MM` | `50` | declared by the core: the rain in the next 24 hours that `rain_ahead` calls heavy, in mm. 50 is BMKG's heavy rain; check it for your place |
 
 It also reads `NODE_LAT`, `NODE_LON` and `NODE_SCALE`, which decides how many points Open-Meteo and CAMS are asked for: 7 at `community`, 19 at `city` and `region`.
 
@@ -571,13 +640,14 @@ calmer sea such as Barcelona's would set the thresholds lower.
 The adapter writes one sensor, `marine-point`, with `source='open-meteo-marine'`, `kind='model'`,
 `scale='bioregion'`, `local=False` and cadence `PT1H`. The API snaps to the nearest ocean cell however far it is,
 so the adapter measures the distance and raises if it is over `COAST_MAX_KM`; a node in Ubud does not get the
-weather of a sea it cannot see.
+weather of a sea it cannot see. The sensor is named `Sea, nearest cell (lat, lon)` after the cell's public point, and
+its `distance_km` is whole km from the middle of the node's res-8 cell.
 
 ### Rules
 
 | rule | level | cooldown | fires when |
 |---|---|---|---|
-| `heavy_swell` | info | 720 | `swell_height_m` is at least 2.5 and `swell_period_s` at least 12, the combination that means strong currents on exposed beaches |
+| `heavy_swell` | info | 720 | `swell_height_m` is at least 2.5 and `swell_period_s` at least 12, the combination that means strong currents on exposed beaches. It also feeds a community node's waves subscribers |
 | `sea_warm_anomaly` | info | 1440 | the current sea-surface temperature is at least 1.0 °C above its own mean over days 7 to 60 back |
 
 ### Cells
@@ -788,7 +858,8 @@ river's flow. The level-4 basin is the one index.fab.city draws as the place's b
 | Attribution | "Rivers and basins: HydroSHEDS (Lehner & Grill 2013), as published in HydroATLAS v1.0 (Linke et al. 2019) under CC-BY 4.0" |
 
 The adapter writes `hydro-point` (`kind='model'`, `scale='city'`, `local=False`), every row stamped with the fetch's
-own time. The Place map draws the rivers, wider with each Strahler order, and the level-12 basins as rows of its
+own time. `river_m` and the river figures beside it are the reach nearest the middle of the node's res-8 cell, its
+distance to the nearest 100 m, and the sentences in the sensor's `meta` say whole km. The Place map draws the rivers, wider with each Strahler order, and the level-12 basins as rows of its
 water layer (`GET /hydro`, token-only). Tapping a river gives its flow, the ground it drains and its distance to
 the sea. Tools › Pull on Place gets the rivers and basins that touch the area you chose, only inside the pack's own
 square.
@@ -812,6 +883,77 @@ model's long-term average, not a gauge. HydroSHEDS' own download carries its v1 
 passing the files on "as a stand-alone product"; the pack shows what it keeps under HydroATLAS's CC-BY 4.0, which
 publishes the same rivers and basins. At node #1 the nearest river is 5 km away and carries 0.13 m³/s; the
 largest in the square, 23 km away, carries 10.6 m³/s.
+
+## supply
+
+Where the water of this place comes from, as its keeper states it, set beside the water works on the public map. The
+keeper lists the sources in order of use. Once every `SUPPLY_REFRESH_DAYS` the pack asks OpenStreetMap through Overpass
+for water works, pumping stations, water towers, reservoirs, dams, wells, water tanks and water pipelines in a square of
+`SUPPLY_RADIUS_KM` round the middle of the node's res-8 cell, and keeps them. When the read fails it keeps the last works
+and waits six hours before it tries again.
+
+Each source gets an origin: the point the keeper typed, or a mapped work that has the name written in the origin. A
+water work, a pumping station, a reservoir, a dam, a well or a water tower can be an origin; a tank or a pipeline is
+never one. Where several works share the name, the one nearest the middle of the cell is taken. The pack works out how
+far the origin is from the middle of the cell, and whether it lies in the basin that holds the middle of the node's
+cell, in another basin the node holds, or outside them. The basin needs the hydro pack; without it the basin is left out
+and the rest stays. With no cell centre the pack reads no map, keeps the works it already has and leaves every named
+origin unfound, so nothing is chosen by the node's own point.
+
+Add `supply` to `PACKS_ENABLED` where the node lists its packs, and set `SUPPLY_SOURCES` on Set up.
+
+| | |
+|---|---|
+| Kind | code |
+| Domain | `water` |
+| Requires node | `>=0.93.0` |
+| Metrics | `supply_sources`, `supply_origin_km`, `supply_first_holds` |
+| Scales | city |
+| Needs | `PACKS_ALLOW_CODE=1`; network to the Overpass API once every `SUPPLY_REFRESH_DAYS`; the hydro pack for the basin, optional. No key |
+| Cells | none: the works are context, never a cell |
+| Attribution | "© OpenStreetMap contributors, ODbL, via Overpass" |
+
+The adapter writes three figures on the sensor `supply-point`, which stands at the middle of the cell. `supply_sources`
+is how many sources parse. `supply_origin_km` is how far the first source's origin is from the middle of the cell, in
+whole kilometres, written only when the first source has an origin and the node has a cell centre.
+`supply_first_holds` is how well the first source holds, 0 steady, 1 fails at times, 2 fails often, written only when
+the first source says how it holds. The figures are daily: each carries the start of its UTC day, so Data shows one a
+day. `GET /supply` answers with the sources, their origins and the works.
+
+### Settings
+
+| setting | default | meaning |
+|---|---|---|
+| `SUPPLY_SOURCES` | empty | the sources of water, in order of use, separated by `;`. Each one is `name \| kind \| holds \| origin` |
+| `SUPPLY_RADIUS_KM` | `25` | half-width of the square of water works read from the public map, in km |
+| `SUPPLY_REFRESH_DAYS` | `30` | how often the public map is read again, in days |
+
+The kind is one of `piped`, `truck`, `well`, `spring`, `rain` or `bottled`. Holds is `steady`, `fails at times` or
+`fails often`, and can be left blank. The origin is a point as `lat,lon`, the name a water work has on the public map, or
+blank. Name a company or a kind of seller, never a person. For a piped supply that fails often and a truck that fills
+the gap:
+
+```
+SUPPLY_SOURCES=PDAM Tirta Mangutama | piped | fails often | PDAM Tirta Mangutama; Water trucks | truck | |
+```
+
+An entry that does not parse is skipped, and the keeper sees it on the page with its problem.
+
+### What a stranger sees
+
+With the admin token or the act token, or from the machine itself, `/supply` gives each distance from the node's own
+point with one decimal, the latitude and longitude of every work and origin, and the entries that did not parse. A
+request that carries `X-Agent` gets the stranger's answer even with a token, and so does any request with `?reader=1`,
+which is how the printed report always asks. A stranger never gets a point the keeper typed, and every distance they
+see is in whole kilometres from the middle of the cell. On a community node a stranger still gets the points of mapped
+works, and a house's own WiFi gets no points. The entries and the answer's fields are
+under [`GET /supply`](api.md).
+
+### What it does not know
+
+The works are what somebody has drawn on the public map, so a well that nobody mapped is not here, and a name written
+differently on the map is not found. How well a source holds is the keeper's word, and the pack measures nothing of it. The pack does not
+count the days the tap is dry or what a truck costs.
 
 ## energy
 
@@ -907,7 +1049,7 @@ configured the pack logs one line and idles. To set it up:
 ### Scripts
 
 - `planetai run earth-engine verify`: library, settings, key file, credentials, a real query, the datasets. Names the step that failed.
-- `planetai run earth-engine timelapse [--years a,b,c | --n 4 --gap 5] [--km 2] [--px 1024] [--source landsat|sentinel] [--lat --lon] [--dry-run]`: annual-median frames of clear pixels; Landsat by default (the only archive reaching 2010 with one instrument family), Sentinel-2 from 2016 at 10 m. PNGs and a side-by-side page land in `out/`.
+- `planetai run earth-engine timelapse [--years a,b,c | --n 4 --gap 5] [--km 2] [--px 1024] [--source landsat|sentinel] [--lat --lon] [--dry-run]`: annual-median frames of clear pixels; Landsat by default (the only archive reaching 2010 with one instrument family), Sentinel-2 from 2016 at 10 m. PNGs and a side-by-side page land in `out/`. The square is centred on the middle of the res-8 cell of the node (or of `--lat --lon`), and each frame is named `<node>-<cell>-<year>-<source>-<km>km.png`; `/earth/frame.png` serves only the frames named by the node's own cell, so a frame made before this naming stays in `out/` and is never served.
 - `planetai run earth-engine basemap [--months 12] [--dry-run]`: the median of every clear Sentinel-2 pass over the last twelve months, built in the node's own Earth Engine project and kept as tiles at zoom 8 to 15 in `out/ground/imagery.mbtiles`, served at `GET /ground/imagery`. The squares are centred on the middle of the house's res-8 cell, and a set fetched before 18 November 2026, which was cut round the house, is centred again by fetching it again. Earth Engine learns the two squares once, and the script says so before it runs.
 
 ### Settings
@@ -948,6 +1090,11 @@ The adapter writes `place-point` (`kind='map'`, `scale='community'`) and creates
 everything within `PLACE_RADIUS_M` from Overpass, later polls recompute from what is stored, and every
 `PLACE_REFRESH_DAYS` it fetches again. It also notices a moved node (more than 1% of the radius, never less
 than 25 m) and refetches, clearing the satellite footprints and yearly series of the old circle.
+
+The four `nearest_*_m` are measured from the middle of the node's res-8 cell and kept to the nearest 100 m. One is
+kept only when it lies within `PLACE_RADIUS_M` of the middle, less the farthest a point of the cell can be from the
+middle (600 m without h3), where the fetch is sure to hold the nearest; past that there is no row. The counts and
+shares cover the circle the pack fetched.
 
 ### Rules
 
@@ -1079,7 +1226,8 @@ with the reason; `make: <n> fab lab(s) within 50 km · fablabs.io @ <snapshot> �
 
 It stores one `sensors` row per active lab inside `MAKE_RADIUS_KM`, a `facility` with no readings; the row and
 its `meta` are on [Data schema](schema.md). `meta` never holds an email or a telephone number, although most
-upstream records carry them. A facility reaches no metric, cell or alert, and is never in custody.
+upstream records carry them. A facility reaches no metric, cell or alert, and is never in custody. Each lab's
+`distance_km` is whole km from the middle of the node's res-8 cell; a lab in or beside the cell reads `<1 km`.
 
 Near the end of the report, after what happened and before the to-do lines, it adds one sentence:
 
@@ -1151,9 +1299,14 @@ from, by the node's own wind: a local kit, then the core Open-Meteo point, then 
 and upwind, and the nearest fire's distance and bearing; it stays out of `/issues` until the node holds a row
 of it. The source line under the band says how far each ring reaches, from `FIRE_LOCAL_KM` and `FIRE_REGION_KM`.
 
+Every distance, bearing and count is taken from the middle of the node's res-8 cell, and the box asked of the FIRMS
+area API is drawn round it. `fires_nearest_km` and `fires_upwind_km` are kept in whole km, the bearings in whole
+degrees, and the rules say the same numbers.
+
 ### Rules
 
-The rules are not kinded, so they send the same way on every `ALERT_ENGINE`. Each message gives the place as a
+The rules are not kinded, so they send the same way on every `ALERT_ENGINE`, and each has a feed line for a community
+node's fire and air subscribers. Each message gives the place as a
 distance and a compass direction from the house. The thresholds were written from one day of FIRMS at Kuta
 Selatan (`thresholds:` in `pack.yaml`).
 
@@ -1318,6 +1471,52 @@ settings stay the core's, because two of them change what leaves the house. With
 the Data door says so, and the weekly reads do not run. On `planetai update`, a node that lists its packs in
 `PACKS_ENABLED` gets `eyes` added, because every node had it. With `SPECIES_MATCH` on it also answers Tools › Pull on
 Place: how many open GBIF records there are of each species in the area you chose, counts only, kept a day.
+
+## predict
+
+Today and tomorrow for the node's own series, hour by hour, from a general time-series model that runs beside the node
+in the `models` container. Every night it scores what it forecast against what the sensors measured, and against the
+last measured day repeated, and a day is shown only while the model is closer. [Predict](predict.md) says how to turn it
+on and read it, and what we measured on node #1.
+
+| | |
+|---|---|
+| Kind | code, an adapter and `routes.py`, run by its own switch (`switch: [PREDICT_MODEL]`), with the `models` container beside the node |
+| Domain | `cross-domain` |
+| Requires node | `>=0.93.0` |
+| Metrics | none, because a forecast is never a reading |
+| Scales | community |
+| Needs | `PREDICT_MODEL`, set by `planetai models pull` (it is the pack's own switch, so `PACKS_ALLOW_CODE` is not needed); the weights, downloaded once from huggingface.co by that command and by nothing else |
+| Shares | the one line `predict` gives Next days, served with `GET /forecast` to whoever can see Next days on this node; `GET /predict` answers a node token or this machine only |
+| Rules and cells | none |
+| Attribution | `amazon/chronos-2` and `amazon/chronos-bolt-tiny`, Apache-2.0 |
+
+At the first poll after 00:10 local time the adapter sends the models container the hourly means of each series that
+qualifies: a sensor that is the household's own and not a peer's, a metric whose channel role is `ambient`, at least 7
+days of history, 90% of the hours of the last 14 measured and at least one of the last 6. It stores the answer, 48 hours
+from local midnight with a middle value and an 80% band, in `predictions`, one day in one transaction, and the first
+time it runs it does the same for each of the 28 days before, oldest first. One poll gives it at most 60 seconds and the
+next poll carries on, so the first run starts at the poll after `planetai models pull` and may take a few polls. After a
+failure it tries at most once an hour until today's forecast is stored, and it keeps 35 days. Besides those rows it writes
+one row per model in `models`, with the time of its last attempt, and the sensor `predict` (`kind='model'`, not
+local), whose meta holds tomorrow's line for Next days.
+
+`GET /predict` reads those rows and works out the scores on each request; they are never stored. `predictions` and
+`models` are closed to `planetai_ro`, so no pack rule and no Grafana panel reads them, and neither is in the daily
+export, the aggregates a parent gets, the report bundle or any agent tool.
+
+### Settings
+
+| setting | default | meaning |
+|---|---|---|
+| `PREDICT_MODEL` | empty | the model that runs, a name from `packs/predict/models.json`. Set and blanked by `planetai models pull` and `planetai models rm`; Set up › Model shows it and does not edit it |
+
+### What it does not know
+
+The model reads each series' own past and nothing else, so it does not know the weather forecast or what the
+household does. It is a
+general model that has never seen this place, and its 80% band held the measurement 68 to 86% of the time on node #1,
+so on some series it is a little narrow. Only the middle value is drawn.
 
 ## example-cooking-hours
 

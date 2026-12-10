@@ -43,23 +43,24 @@ prog = r"""
 const fs = require('fs'), vm = require('vm');
 const L = require('./app/static/doors-load.js');
 const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), now = fs.readFileSync('./app/static/doors-now.js', 'utf8');
-const load = fs.readFileSync('./app/static/doors-load.js', 'utf8');
+const load = fs.readFileSync('./app/static/doors-load.js', 'utf8'), wm = fs.readFileSync('./app/static/doors-wallmap.js', 'utf8');
 const pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0], fn = (src, n) => src.match(new RegExp('function ' + n + '\\b[\\s\\S]*?\\n}\\n'))[0];
 const F = JSON.parse(fs.readFileSync('app/issues/fixtures/node1-2026-10-06-figures.json', 'utf8'));
 F.issues.sections = JSON.parse(process.argv[1]);
 const out = {};
 for (const lc of ['en', 'id']) {
   const D = L.buildD({ ...F, days: F.issues_days }, lc), els = {};
-  const ctx = { D, $: q => (els[q] ||= { hidden: true, innerHTML: '' }) };
+  D.health = { ...D.health, kind: process.argv[2] || 'private' };
+  const ctx = { D, $: q => (els[q] ||= { hidden: true, innerHTML: '', prepend(x) { this.first = Object.keys(els).find(k => els[k] === x); } }) };
   vm.createContext(ctx);
   vm.runInContext(['esc', 'fmt', 'said', 'sign', 'NODE', 'PROV', 'prov', 'ago', 'num'].map(pick).join('\n') + '\n'
-    + load.match(/^const DECL_STAGES = .*$/m)[0] + '\n' + load.match(/^const DECL_AT = .*$/m)[0] + '\n'
+    + wm.match(/^const notHouse = .*$/m)[0] + '\n' + load.match(/^const DECL_STAGES = .*$/m)[0] + '\n' + load.match(/^const DECL_AT = .*$/m)[0] + '\n'
     + fn(load, 'declaredBands') + fn(load, 'declaredBand') + fn(now, 'drawDeclared') + 'drawDeclared();', ctx);
   /* two sources in one band: each row says its source only where it changes from the row above */
   if (lc === 'en') out.mixed = vm.runInContext('declaredBand(' + JSON.stringify({ id: 'mx', pack: 'surface-heat', stage: 'observe', readouts: [
     { metric: 'a', value: 1, source: 'Landsat', age_minutes: 120 }, { metric: 'b', value: 2, source: 'Landsat', age_minutes: 120 },
     { metric: 'c', value: 3, source: 'MODIS', age_minutes: 120 }, { metric: 'd', value: 4, source: 'MODIS', age_minutes: 120 }] }) + ')', ctx);
-  out[lc] = Object.fromEntries(Object.entries(els).map(([k, v]) => [k, { hidden: v.hidden, html: v.innerHTML }]));
+  out[lc] = Object.fromEntries(Object.entries(els).map(([k, v]) => [k, { hidden: v.hidden, html: v.innerHTML, ...(v.first ? { first: v.first } : {}) }]));
 }
 console.log(JSON.stringify(out));
 """
@@ -102,6 +103,15 @@ assert not en["#alsoread"]["hidden"], "Also read here stayed hidden with observe
 for k, v in json.loads(r2.stdout)["en"].items():
     assert v == {"hidden": True, "html": ""}, (k, v)
 print("  a node with no declared section draws nothing on Now")
+
+# a community node: the city's Index leaves the right column and opens Also read here, bands or none (Tomas, 29 Nov 2026)
+assert "first" not in ob, "a private node keeps the Index in the right column"
+for arg in (json.dumps(served), "[]"):
+    r3 = subprocess.run(["node", "-e", prog, arg, "community"], capture_output=True, text=True)
+    assert r3.returncode == 0, r3.stderr[-2000:]
+    c = json.loads(r3.stdout)["en"]
+    assert c["#ndecl-observe"].get("first") == "#ncity" and not c["#ndecl-observe"]["hidden"] and not c["#alsoread"]["hidden"], c
+print("  on a community node the Index opens Also read here, which shows even without a pack's band")
 
 html = (STATIC / "doors.html").read_text()
 nowh = html[html.index('<main class="face view" data-view="now">'):html.index("<!-- PLACE -->")]

@@ -1,5 +1,5 @@
 # Next days
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Next days is on Now, under What to do: the rest of today, tomorrow and the day after, read against the same lines Now
 uses for what is happening. It shows whether the air will go over the line tonight, and whether tomorrow's surf is worth
@@ -58,7 +58,7 @@ temperature or the rain, the row takes Open-Meteo's hours and says so beside its
 
 Under the rows each source has a pill with its time: BMKG says when it issued its forecast, and Open-Meteo, which
 publishes no model run time, says when the node fetched it. A source more than 10 km from the node says how far. After
-the pills comes the sentence "These come from models. The node does not forecast, and nothing here sends a message.",
+the pills comes the sentence "These come from models, and nothing here sends a message.",
 and with Open-Meteo off, the line about turning it on follows it.
 
 ## Turning Open-Meteo on
@@ -113,6 +113,8 @@ day with `part` (`rest` for today, `day` for the others) and `rows` keyed `air`,
 each pack's line in English, Spanish and Indonesian; and `openmeteo`, whether the switch is on. The shape is the wire
 contract `forecast-v0` ([tests/data/wire/forecast-v0.json](../../tests/data/wire/forecast-v0.json)), and
 [the API](api.md) has the route.
+
+A reader without a token gets the node's point as the centre of its cell, and each source's distance in whole km from that centre. The Place report draws the same days as What is coming, each against its line.
 
 The forecast pack's settings are in [the packs reference](packs-reference.md), and the rest of Now is on
 [the dashboard](dashboard.md) page.

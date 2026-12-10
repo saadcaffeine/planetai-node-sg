@@ -1,12 +1,11 @@
 'use strict';
 /* SET UP — a page of its own (R43, 7 Oct 2026), opened by the gear in the bar. How this node was told to behave.
 
-   Design (refero-design, reference-locked): mono.frm.fm's architectural grid owns the canvas — 1px ink rules, square
-   corners, outlined controls, tracked mono labels, colour only where the node's rules give it a meaning; Linear's
-   preferences own the structure — a sticky list of sections on the left, rows of label and help with the control on
-   the right; Arcade's privacy settings own the share level — two options, each saying what a screen without the
-   token gets; Enode's developer settings own the save — explicit, saying what it will change, with what crosses the
-   house's edge set apart. The one move to remember: every setting that changes what leaves this machine says so,
+   Design: the node's grid owns the canvas — 1px ink rules, square corners, outlined controls, tracked mono labels,
+   colour only where the node's rules give it a meaning. The structure is a sticky list of sections on the left, rows
+   of label and help with the control on the right. The share level is two options, each saying what a screen without
+   the token gets. The save is explicit, says what it will change, and sets apart what crosses the house's edge. The
+   one move to remember: every setting that changes what leaves this machine says so,
    and the save bar counts them before anything is written.
 
    Behaviour is the dashboard's Set up pane (dashboard.js, "the Set up pane"), carried over rule for rule because
@@ -32,7 +31,7 @@ const SETUP_GROUPS = {
 const SETUP_CATS = [
   ['This place', ['basics', 'rooms']],
   ['What it reads', ['sources', 'packs']],
-  ['How it speaks', ['alerts', 'model']],
+  ['How it speaks', ['alerts', 'model', 'subscribers']],
   ['Who can see it', ['sharing', 'keys', 'screen']],
   ['The machine', ['system', 'machine', 'updates']],
 ];
@@ -43,6 +42,7 @@ const SETUP_TIPS = {
   packs: 'Which packs this node loads, and each pack’s own settings.',
   alerts: 'When the reports come, what is allowed to interrupt you, and how a loop is closed.',
   model: 'Which model answers questions, here and on Telegram.',
+  subscribers: 'How many people get each of this node’s feeds on Telegram.',
   sharing: 'Who on your network can read this node, and what leaves it.',
   keys: 'Every secret: tokens and API keys. Masked once saved, never shown again.',
   screen: 'Unlock this screen with the admin token to change settings, or lock it again.',
@@ -64,6 +64,7 @@ const SECTIONS = () => sCats().flatMap(([, secs]) => secs);
 /* the categories as this node has them: a declared group in its category, any other one in the last */
 const sCats = () => {
   const have = new Set([...(SETUP.desc ? sGroups(SETUP.desc) : []), 'rooms', 'machine', 'screen', 'updates']);
+  if (notHouse(((typeof D !== 'undefined' && D && D.health) || {}).kind)) have.add('subscribers');   /* a community node's bot has subscribers; a private node has none */
   const named = new Set(SETUP_CATS.flatMap(([, secs]) => secs));
   const cats = SETUP_CATS.map(([t, secs]) => [t, secs.filter(x => have.has(x))]);
   cats[cats.length - 1][1].push(...[...have].filter(x => !named.has(x)));
@@ -104,7 +105,17 @@ async function setupLoad() {
 
 function setupDraw() {
   const d = SETUP.desc, el = $('#setupv2');
-  if (!d) { el.innerHTML = `<p class="fine">GET /settings did not answer this screen.</p>`; return; }
+  /* a screen the node does not answer (a public link, or sharing off): say what the page is for and where to go,
+     instead of one bare line on an empty page */
+  if (!d) {
+    el.innerHTML = `<header class="sh"><div class="k">Set up · ${esc(typeof D !== 'undefined' && D && D.node ? D.node.name : 'this node')}</div><h1>This page belongs to whoever keeps this node.</h1>`
+      + `<p class="lede">Set up holds the node's settings, its packs and who may read it. This screen cannot read them: GET /settings did not answer it. `
+      + `The keeper opens it on the node's own network, with the node's token.</p></header>`
+      + `<div class="lrow"><span class="t">What the node reads around it, now and over the week.</span><a class="c" href="#now">Now →</a></div>`
+      + `<div class="lrow"><span class="t">The place on paper, to print or keep.</span><a class="c" href="#place/report">The Place report →</a></div>`
+      + `<div class="lrow"><span class="t">How the node works, page by page.</span><a class="c" href="https://planetai.fab.city/docs/" target="_blank" rel="noopener">Documentation →</a></div>`;
+    return;
+  }
   const unlocked = !!d.unlocked, rows = d.runtime || [], g = SETUP.group;
   const setHere = k => rows.filter(r => r.group === k && r.source === 'gui').length;
   el.innerHTML = `<header class="sh" data-learn="settings" data-reads="/settings" data-pack="core"><div class="k">Set up · ${esc(D.node.name)}</div><h1>How this node was told to behave.</h1>`
@@ -114,7 +125,7 @@ function setupDraw() {
         return `<a href="#setup/${s}" class="${s === g ? 'on' : ''}" data-s="${s}" aria-describedby="tip-${s}">`
         + `<span>${esc(sName(s))}</span>${s === 'screen' ? `<i>${unlocked ? 'unlocked' : 'locked'}</i>` : s === 'updates' ? (D.health.release || {}).newer ? '<i>new</i>' : '' : s === 'machine' ? (SETUP.storage && SETUP.storage.days_left != null ? `<i>${sDays(SETUP.storage.days_left)}</i>` : '') : s === 'packs' && SETUP.listed.some(p => p.new) ? '<i>new</i>' : setHere(s) ? `<i>${setHere(s)} set</i>` : ''}`
         + `<span class="tip" role="tooltip" id="tip-${s}"><b>${esc(sName(s))}</b>${esc(SETUP_TIPS[s] || (SETUP_GROUPS[s] || [])[1] || '')}${holds ? `<em>Holds: ${esc(holds)}</em>` : ''}</span></a>`; }).join('')).join('')}</nav>`
-    + `<section class="spane" aria-live="polite" data-learn="setup-save" data-reads="/settings /actions">${sTodo()}${g === 'screen' ? sScreen(unlocked) : g === 'updates' ? sUpdates() : g === 'machine' ? sMachine() : g === 'rooms' ? sRooms(unlocked) : sGroup(g, unlocked)}</section></div>`
+    + `<section class="spane" aria-live="polite" data-learn="setup-save" data-reads="/settings /actions">${sTodo()}${g === 'screen' ? sScreen(unlocked) : g === 'updates' ? sUpdates() : g === 'machine' ? sMachine() : g === 'rooms' ? sRooms(unlocked) : g === 'subscribers' ? sSubs(unlocked) : sGroup(g, unlocked)}</section></div>`
     + `<div class="sbar" id="sbar" hidden><span id="scount"></span><span class="sp"></span><button type="button" class="sbtn" id="sdiscard">Discard</button><button type="button" class="sbtn primary" id="ssave">Save changes</button></div>`;
   sqa('.snav a').forEach(a => a.onclick = ev => {
     ev.preventDefault();
@@ -127,6 +138,7 @@ function setupDraw() {
   const lockB = sq('#slock'); if (lockB) lockB.onclick = () => { try { localStorage.removeItem('planetai_admin'); localStorage.removeItem('planetai_act'); } catch (e) { /* none */ } location.reload(); };
   sq('#ssave').onclick = () => sSave(); sq('#sdiscard').onclick = () => { SETUP.dirty = false; setupDraw(); };
   sqa('[data-room]').forEach(f => f.onsubmit = sRoom);
+  if (g === 'subscribers' && unlocked) sSubsLoad();
   /* a pack card opens on its own (Tomas, 24 Oct 2026: "Bali Air Dispatch itself", not the rows inside it); the pane's
      button opens or closes every card, and this browser remembers the choice */
   sqa('.px').forEach(b => b.onclick = () => { const card = b.closest('.pcard'), open = !card.classList.contains('open');
@@ -212,15 +224,17 @@ function sTodo() {
 
 /* Rooms (Tomas, 14 Oct 2026): the household's word for where each of its own sensors is. The node makes it the
    sensor's name whatever its platform calls it (init.sql 0.61), so alerts, the report and every page say "Kids", not
-   "K ROOM - BAYU HOLES". Each row saves on its own: a room is not a setting, and has no .env behind it. */
-function sRooms(unlocked) {
+   "Sensor 3". Each row saves on its own: a room is not a setting, and has no .env behind it. */
+function sRoomRows() {
   const S = (D.sensors || []).filter(s => s.local && s.kind === 'sensor');
-  if (!unlocked) return `<h2>Rooms</h2><p class="gate">Which room is which is the household’s: <a href="#setup/screen" data-go="screen">unlock this screen</a> with the admin token to name them.</p>`;
-  return `<h2>Rooms</h2><p class="blurb">Name the room each of this home’s sensors is in. Every alert, the report and every page use the name you give; the Wall never shows one. Leave it empty to use the sensor’s own name again.</p>`
-    + `<div class="rows">${S.map(s => `<form class="srow" data-room="${esc(s.sensor_id)}"><div class="sl"><label for="room-${esc(s.sensor_id)}">${esc(s.source_name || s.name || s.sensor_id)}</label>`
+  return `<div class="rows">${S.map(s => `<form class="srow" data-room="${esc(s.sensor_id)}"><div class="sl"><label for="room-${esc(s.sensor_id)}">${esc(s.source_name || s.name || s.sensor_id)}</label>`
       + `<div class="sm"><code>${esc(s.sensor_id)}</code>${s.indoor ? ' · inside' : ' · outside'}</div></div>`
-      + `<div class="sc"><input id="room-${esc(s.sensor_id)}" maxlength="40" value="${esc(s.room || '')}" placeholder="${esc(s.source_name || s.name || '')}"><button class="sbtn">Save</button></div>`
+      + `<div class="sc"><input id="room-${esc(s.sensor_id)}" maxlength="40" aria-label="Room for ${esc(s.source_name || s.name || s.sensor_id)}" value="${esc(s.room || '')}" placeholder="${esc(s.source_name || s.name || '')}"><button class="sbtn">Save</button></div>`
       + `<p class="err" role="status"></p></form>`).join('') || '<p class="fine">This node has no sensors of its own yet.</p>'}</div>`;
+}
+function sRooms(unlocked) {
+  if (!unlocked) return `<h2>Rooms</h2><p class="gate">Which room is which is the household’s: <a href="#setup/screen" data-go="screen">unlock this screen</a> with the admin token to name them.</p>`;
+  return `<h2>Rooms</h2><p class="blurb">Name the room each of this node’s own sensors is in. Every alert, the report and every page use the name you give; the Wall never shows one. Leave it empty to use the sensor’s own name again.</p>` + sRoomRows();
 }
 async function sRoom(ev) {
   ev.preventDefault();
@@ -231,6 +245,26 @@ async function sRoom(ev) {
   if (!(r && r.ok)) { say.textContent = `Not saved: ${j.detail || (r ? r.status : 'the node did not answer')}`; return; }
   const s = (D.sensors || []).find(x => x.sensor_id === sid); if (s) Object.assign(s, j.sensor);
   say.textContent = j.sensor.room ? `Saved: this sensor is “${j.sensor.room}” everywhere now.` : 'Saved: back to the sensor’s own name.';
+}
+
+/* Subscribers: how many people get each feed on this community node's Telegram bot. Counts only: no chat id is ever
+   fetched or drawn. Read from /subscribers/counts (admin token) when the section opens. */
+const SUBS_FEEDS = [['weekly', 'Weekly report, Mondays'], ['air', 'Air'], ['heat', 'Heat'], ['waves', 'Waves'], ['fire', 'Fire'], ['rain', 'Rain and floods']];
+function sSubsHtml(c) {
+  const f = (c && c.feeds) || {};
+  return `<h2>Subscribers</h2><p class="blurb">People who get this node’s feeds on Telegram. The node keeps their chat number and what they picked, nothing else, and never shows who they are.</p>`
+    + `<div class="rows" id="ssubs">${c ? SUBS_FEEDS.map(([k, l]) => `<div class="srow"><div class="sl">${esc(l)}</div><div class="sc"><b>${Number(f[k]) || 0}</b></div></div>`).join('')
+      + `<div class="srow"><div class="sl">Total</div><div class="sc"><b>${Number(c.total) || 0}</b></div></div>` : '<p class="fine">Reading the counts…</p>'}</div>`;
+}
+function sSubs(unlocked) {
+  if (!unlocked) return `<h2>Subscribers</h2><p class="gate">How many people subscribe is the keeper’s: <a href="#setup/screen" data-go="screen">unlock this screen</a> with the admin token to see it.</p>`;
+  return sSubsHtml(SETUP.subs);
+}
+async function sSubsLoad() {
+  const r = await doorsFetch('/subscribers/counts', { headers: DOORS_AUTH() }).catch(() => null);
+  SETUP.subs = r && r.ok ? await r.json().catch(() => null) : null;
+  const el = sq('.spane'); if (!el || SETUP.group !== 'subscribers') return;
+  el.innerHTML = SETUP.subs ? sSubsHtml(SETUP.subs) : `<h2>Subscribers</h2><p class="fine">The node did not answer with the counts.</p>`;
 }
 
 /* one row: the label, the node's help and where its value comes from; the control on the right; the refusal under it */
@@ -292,11 +326,11 @@ function sGroup(g, unlocked) {
   /* what is read once at start: one table, and the way to change it said once. Grafana's three keys are its own block. */
   const B = (d.bootstrap || []).filter(b => (b.group || 'system') === g && !/^GRAFANA_/.test(b.key));
   const boot = B.length ? `<h3 class="sub2">Read at start</h3><p class="blurb">Change these in <code>.env</code> on the node, then run <code>planetai restart</code>.</p>`
-    + `<table class="tbl ro"><tr><th>setting</th><th class="hide">key</th><th>value</th></tr>${B.map(b => `<tr><td>${esc(b.label)}</td><td class="hide mono">${esc(b.key)}</td>`
-      + `<td class="mono">${b.value ? esc(b.value) : '<span class="fine">not set</span>'}</td></tr>`).join('')}</table>` : '';
+    + `<table class="tbl ro"><tr><th>setting</th><th class="hide">key</th><th>value</th></tr>${B.map(b => `<tr><td>${esc(b.label)}${b.help ? `<p class="help">${esc(b.help)}</p>` : ''}</td><td class="hide mono">${esc(b.key)}</td>`
+      + `<td class="mono">${b.key === 'NODE_KIND' ? (notHouse(D.health.kind) ? 'community' : 'private') : b.value ? esc(b.value) : '<span class="fine">not set</span>'}</td></tr>`).join('')}</table>` : '';
   const changed = (SETUP.history || []).filter(a => rows.some(r => String(a.note || '').split(', ').includes(r.key))).slice(0, 5);
   return `<div class="dh"><h2>${esc(sTitle(g))}</h2>${g === 'packs' && SETUP.packs.length ? `<button type="button" class="sbtn sdet" id="sopenall" aria-pressed="${sOpenAll()}">${sOpenAll() ? 'Close all packs' : 'Open all packs'}</button>` : ''}</div><p class="blurb">${esc((SETUP_GROUPS[g] || [])[1] || 'This node declares this group. planetai config shows the same keys.')}</p>${g === 'sources' ? '<p class="blurb">A sensor of your own: flash it, plug it in and watch each of its sensors read on <a href="/workbench#test">the workbench</a>.</p>' : ''}${gate}`
-    + `<div class="rows">${body}</div>${g === 'system' ? sGrafana(d.bootstrap || []) : ''}${boot}`
+    + `<div class="rows">${body}</div>${g === 'sources' && unlocked ? '<h3 class="sub2">Room for each of your sensors</h3><p class="blurb">The room becomes the sensor’s name in every alert, report and message. Leave it empty for the platform’s own name.</p>' + sRoomRows() : ''}${g === 'system' ? sGrafana(d.bootstrap || []) : ''}${boot}`
     + (changed.length ? `<div class="hist"><div class="k">changed lately</div>${changed.map(a => `<p><span class="mono">${esc(wdhm(a.ts))}</span> · ${esc(a.actor || 'someone')} · ${esc(a.note || '')}</p>`).join('')}</div>` : '');
 }
 
@@ -408,6 +442,8 @@ function sGrafana(B) {
     + [['State', open],
        ['Address', `<code>${esc(bind)}:${esc(port)}</code>${loop ? '' : ' · <b>every screen on the network can reach the sign-in</b>'}`],
        ['Password', v('GRAFANA_ADMIN_PASSWORD') ? 'set (<code>GRAFANA_ADMIN_PASSWORD</code>)' : `not set: Grafana’s <code>admin</code> login is <code>admin</code>. Set <code>GRAFANA_ADMIN_PASSWORD</code> in <code>.env</code> before you open it to the network.`],
+       ['Weekly report', on && !loop ? `<a href="http://${esc(host)}:${esc(port)}/d/planetai-report-en" target="_blank" rel="noopener">Weekly sensor report ↗</a> · <a href="http://${esc(host)}:${esc(port)}/d/planetai-report-id" target="_blank" rel="noopener">Laporan mingguan sensor ↗</a>`
+         : `In Grafana’s PLANETAI folder, in English and Bahasa Indonesia: the bad days of each week for the sensors you pick, how often each went over a high line, and whether the week was better than the one before. <a href="${esc(docs)}#the-weekly-report" target="_blank" rel="noopener">How it counts ↗</a>`],
        ['Read more', `<a href="${esc(docs)}" target="_blank" rel="noopener">Grafana: turning it on, what it can read, what it will not tell you ↗</a>`]]
       .map(([t, x]) => `<div class="srow"><div class="sl"><label>${t}</label></div><div class="sc txt">${x}</div></div>`).join('') + `</div>`;
 }

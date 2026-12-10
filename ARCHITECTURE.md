@@ -1,5 +1,5 @@
 # PLANETAI. Architecture
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The whole system on one page. What exists today is marked. What does not exist yet is drawn anyway, because the
 contracts between layers cannot be added later.
@@ -101,7 +101,8 @@ the bump is a `docs/decisions/` entry. (`/health`'s `schema` is older and means 
 database schema version. Nothing else should use the name for two things.)
 
 **Readings**: `(ts, sensor_id, metric, value)` + a `sensors` row `(source, name, lat, lon, indoor, local, meta)`.
-Up: children push hourly means of their own sensors, each row saying whether it is indoors (`POST /aggregates`). A child
+Up: children push hourly means of their own outdoor sensors, and of their rooms only with `PARENT_INDOOR=on`, each row
+saying whether it is indoors (`POST /aggregates`). A child
 signs what it pushes with its own key, and the parent pins the child's name to that key (`docs/SPEC_identity.md`).
 A child's peers and models stay with the child, because the parent counts everything it receives as its children's.
 Down: a sensor or a phone the household trusts posts raw
@@ -119,7 +120,9 @@ node and never posted). `decided` is a record and enters no ρ. Five FCC-era sta
 address; `fabricate` appears between decide and act when the action is a part.
 An alert *event* (one story per issue per house, `ALERT_ENGINE=events`) is answered the same way with
 `{event_id, stage: acted|acknowledged|dismissed}`: Done, Not now, Doesn't fit. It is a row in `actions` with an
-`event_id` and no `alert_id`, and it enters no ρ.
+`event_id` and no `alert_id`. Done and Not now on an event sent at act level count in ρ; Doesn't fit does not.
+A community node, chosen at install (`planetai role`), asks nobody to act: it keeps its rooms private, `POST /actions` refuses
+an answer there (409), and it sends feeds to the people who subscribe instead.
 
 **Read API** (the Observe contract): `GET /sensors /readings /stats /aggregates /alerts /cells /rho /health`, plus
 `GET /report/latest` (the last report the node wrote) and `GET /report/bundle?hours=` (every number it was written
@@ -209,7 +212,7 @@ Not a roadmap. Each stage names what exists, what it proves, and the trigger for
 **Stage 0: now.** One node, two containers by default (a broker, a Reticulum bridge built from its own repository,
 the local model's loop, IPFS and Grafana are optional profiles), Sense: adapters across sensor, portal, model and map classes, in the core and in packs.
 Observe: Postgres, hourly view, read API. Act: two domain-blind core rules and the three trust rules, plus whatever the loaded packs contribute
-(twenty-eight core packs ship, some serving their own routes, and wild packs are added per node), to
+(thirty-one core packs ship, some serving their own routes, and wild packs are added per node), to
 Telegram, the mesh, and Home Assistant through its pack; `POST /actions` records what a person did.
 Index: `GET /cells` emits `Environmental|Community` live and ρ partial. Compute: one Mac mini. *Proves:* a reading
 becomes a message someone acts on, and the node reports that fact as a cell.

@@ -1,4 +1,4 @@
-"""The Place report's reading (docs/SPEC_place_report.md §11): the facts it may rest on, the rules that write it, the
+"""The Place report's reading (SPEC_place_report §11, kept privately in planetai-design, node-docs/specs/): the facts it may rest on, the rules that write it, the
 check a model's text must pass, and the two routes. app/reading.py is imported as it is; the model is a stub and the
 database a fake cursor, so nothing here needs Postgres, a network or a model.
 
@@ -28,7 +28,7 @@ N1 = {"buildings": (2459.0, "2026-11-14"), "sat_buildings": (5994.0, "2026-11-14
       "poi_health": (0.0, "2026-11-14"), "poi_worship": (0.0, "2026-11-14"), "poi_lodging": (5.0, "2026-11-14"),
       "poi_services": (1.0, "2026-11-14"), "nearest_health_m": (948.305, "2026-11-14"),
       "lst_delta": (0.58, "2026-11-06"), "terrain_upslope_ha": (0.09, "2026-10-23")}
-HYDRO = {"lat": -8.81961234, "lon": 115.16412345, "nearest": {"dist_m": 3555, "dis_av_cms": 0.125},
+HYDRO = {"lat": -8.81608263, "lon": 115.16354382, "nearest": {"dist_m": 3555, "dis_av_cms": 0.125},
          "basin": {"level12": {"up_area": 318.6, "sub_area": 318.6, "endo": 0}, "level4": {"sub_area": 140534.8}}}
 ENERGY = {"grid": "bali", "kind": "estimated", "share": {"low": 0.8419, "high": 0.9908927631259593},
           "sources": [{"name": "GIS Bandara", "km": 4.06, "lat": -8.74, "lon": 115.16}]}
@@ -38,7 +38,7 @@ YEARLY = [(2016, 3105.0), (2019, 4410.0), (2023, 5994.0)]
 
 
 def n1(**over):
-    a = dict(latest=N1, hydro=HYDRO, energy=ENERGY, index=INDEX, labs=[3.4, 21.0], labs_radius_km=50, air=(12, 45), held=2, yearly=YEARLY, today=TODAY)
+    a = dict(latest=N1, hydro=HYDRO, energy=ENERGY, index=INDEX, supply=None, labs=[3.4, 21.0], labs_radius_km=50, air=(12, 45), held=2, yearly=YEARLY, today=TODAY)
     a.update(over)
     return reading.shape(**a)
 
@@ -86,7 +86,7 @@ check(not re.search(r"lat|lon|sensor|GIS Bandara", J), "no point, no sensor and 
 check(set(doc["fill"]) == {k for k, v in F.items() if v is None}, "fill names exactly the facts that are missing")
 check(reading.say("green_share", 0.341) == "34%" and reading.say("buildings", 2459.0) == "2459" and reading.say("heat_delta_c", 0.58) == "0.6"
       and reading.say("clinic_km", 1) == "1" and reading.say("grid", "Bali") == "Bali", "one formatter turns a fact into text")
-empty = reading.shape(latest={}, hydro=None, energy=None, index=None, labs=None, labs_radius_km=50, air=None, held=None, yearly=[], today=TODAY)
+empty = reading.shape(latest={}, hydro=None, energy=None, index=None, supply=None, labs=None, labs_radius_km=50, air=None, held=None, yearly=[], today=TODAY)
 check(reading.credits(doc, [{"id": "hydro", "attribution": "HydroSHEDS, CC-BY"}, {"id": "energy", "attribution": ["OSM, ODbL", "Ember, CC BY"]}, {"id": "fire", "attribution": "FIRMS"},
                             {"id": "place", "attribution": "© OpenStreetMap contributors"}, {"id": "surface-heat"}]) == ["HydroSHEDS, CC-BY", "OSM, ODbL", "Ember, CC BY", "© OpenStreetMap contributors"]
       and reading.credits(empty, [{"id": "hydro", "attribution": "HydroSHEDS, CC-BY"}]) == [], "the reading credits the packs whose figures it holds, and no other")
@@ -125,7 +125,7 @@ check(all(a["layer"] in reading.LAYERS and a["action"] in reading.ACTIONS and a[
 check(all(a["title"] and a["first_step"] and re.search(r"\d", a["why"]) for a in A), f"on node #1 every avenue has a first step and rests on a figure: {[a['why'] for a in A if not re.search(chr(92) + 'd', a['why'])]}")
 check(any(a["with"] == "the lab about 3 km away" for a in A) and all(a["with"] is None for a in A if a["action"] == "Map and research"), f"an experiment names the lab's distance: {[a['with'] for a in A]}")
 check(not NAMES.search(json.dumps(R)), "the reading names nobody")
-check(R["blind"] and all(b["what"] and b["command"] for b in R["blind"]) and [b["what"] for b in R["blind"]] == ["trees and farmed land from the satellite"],
+check(R["blind"] and all(b["what"] and b["command"] for b in R["blind"]) and [b["what"] for b in R["blind"]] == ["trees and farmed land from the satellite", "where the water comes from"],
       f"what it cannot see, each with what fills it, and nothing it does see: {R['blind']}")
 # a gap is named for what is missing, with the command that fills that and nothing else
 nosat = reading.rules(n1(latest={k: v for k, v in N1.items() if k not in ("sat_buildings", "osm_building_coverage")}, yearly=[]))
@@ -137,7 +137,7 @@ check("No clinic or pharmacy is drawn within a kilometre, as far as the public m
       and not any("clinic" in b["what"] or "school" in b["what"] for b in noclinic["blind"]),
       f"none drawn within the radius is a finding, not a gap: {nc} / {[b['what'] for b in noclinic['blind']]}")
 check(any(a["title"].startswith("Ask who walks to the clinic") and "0" in a["why"] for a in reading.rules(n1(latest={**N1, "nearest_health_m": (948.305, "2026-09-06"),
-      "lst_delta": (0.1, "2026-11-06"), "poi_lodging": (0.0, "2026-11-14"), "businesses_per_km2": (60.0, "2026-11-14")}, energy=None, index=None, yearly=[], held=7))["avenues"]),
+      "lst_delta": (0.1, "2026-11-06"), "poi_lodging": (0.0, "2026-11-14"), "businesses_per_km2": (60.0, "2026-11-14")}, energy=None, index=None, supply=None, yearly=[], held=7))["avenues"]),
       "and it opens an avenue")
 far = json.dumps(reading.rules(n1(radius_m=2000)))
 check("within 2 km" in far and "within a kilometre is green" not in far, "the radius in a sentence is the one the place pack counted in")
@@ -235,6 +235,8 @@ check(got is None and "land" in reason and "the node's own sentences" in reason,
 one = sec["land"]["lines"][0]
 check(reading.accept(json.dumps({**GOOD, "sections": {**GOOD["sections"], "land": one + " The rest is the model's own."}}), doc, R)[0] is not None
       and reading.accept(json.dumps(GOOD), doc, R)[0] is not None, "one sentence of the node's in a text of its own is kept")
+check("grades the place ('dense')" in reading.accept(json.dumps({**GOOD, "sections": {**GOOD["sections"], "land": GOOD["sections"]["land"][:600] + " A dense settlement."}}), doc, R)[1],
+      "a grade the findings do not give is refused")
 bare_av = [{**a, "title": "Fill the gap", "why": "Nothing is held in 2 of its 7 cells."} for a in GOOD["avenues"]]
 check(reading.accept(json.dumps({"sections": {i: reading.NOTHING for i, _ in reading.SECTIONS}, "avenues": bare_av}), empty, E)[0] is not None,
       "where the node holds nothing, saying so in its words is not a copy")
@@ -243,8 +245,88 @@ check("Do not give its sentences back" in P and json.dumps(OWN["region"], ensure
       "the prompt hands the node's reading as findings, line by line, never in the shape of the answer, and asks for more than them")
 check(all(h in P for _, h in reading.SECTIONS) and all(x in P for x in reading.LAYERS + reading.ACTIONS + reading.SIGNALS) and "name no person" in P.lower()
       and '"green_share"' in P and "60 to 120 words" in P and "in digits" in P, "the prompt carries the frame, the facts, the ban on names and figures in digits")
-check(len(NAMES.findall(P)) == 5, "the five names live in the prompt, once each, and nowhere else")
+check(not NAMES.search(P), "the prompt names nobody")
+check("says what is drawn, not what exists" in P and "Do not grade the place beyond its figures" in P,
+      "the prompt keeps the public map's limit and asks for no grade the figures do not give")
 print("  reading: a model's text is kept only with the frame's ids, the node's numbers and no person named")
+
+# ---------------------------------------------------------------- where the water comes from (the supply pack)
+import os as _os  # noqa: E402
+
+_os.environ.setdefault("DATABASE_URL", "postgresql://unused/never-connected")
+import wall  # noqa: E402
+
+_COS = 0.98818                      # cos of the latitude, for a degree of longitude in km (111.195 km a degree on the meridian)
+NODE_LAT, NODE_LON = -8.81608263, 115.16354382 - 0.35 / (111.195 * _COS)     # 350 m west of the cell's middle: the node's point is not the middle
+_os.environ["NODE_LAT"], _os.environ["NODE_LON"] = str(NODE_LAT), str(NODE_LON)     # the home cell wall.cell_centre() takes its middle from
+
+
+def wall_km_from_cell_middle(lat, lon):
+    return round(wall.dist_km(wall.cell_centre(), lon, lat))
+
+
+def shape_with(**over):
+    return n1(**over)
+
+
+MANIFESTS = [{"id": "supply", "attribution": "Water works as drawn on OpenStreetMap, ODbL"}, {"id": "hydro", "attribution": "HydroSHEDS, CC-BY"}]
+S = {"stated": [{"id": "pdam", "name": "PDAM Tirta Mangutama", "kind": "piped", "holds": "fails often", "problem": None,
+                 "origin": {"how": "mapped", "name": "PDAM Tirta Mangutama", "lat": -8.799, "lon": 115.160, "basin": "same"}},
+                {"id": "water-trucks", "name": "Water trucks", "kind": "truck", "holds": None, "origin": None, "problem": None}]}
+d = shape_with(supply=S)
+L = reading.rules(d)["sections"]
+needs = next(sx for sx in L if sx["id"] == "needs")["lines"]
+KM_PDAM = wall_km_from_cell_middle(-8.799, 115.160)
+check(f"The water here is piped by PDAM Tirta Mangutama, from works about {KM_PDAM} km away, in the same basin." in needs, f"the piped line, with its km from the cell's middle ({KM_PDAM}) and basin: {needs}")
+check("It fails often, and trucks fill the gap." in needs, "the failing line")
+check(any(a["title"] == "Count the days the tap is dry" and a["layer"] == "Infrastructure" for a in reading.rules(d)["avenues"]), "the tally is proposed")
+check(not any("where the water comes from" == b["what"] for b in reading.rules(d)["blind"]), "stated: not among what the reading cannot see")
+
+d0 = shape_with(supply={})
+r0 = reading.rules(d0)
+check(not any(l.startswith("The water here") for sx in r0["sections"] for l in sx["lines"]) and any(
+    b["what"] == "where the water comes from" and b["command"] == "planetai config set SUPPLY_SOURCES" for b in r0["blind"]), "not stated: no line, and it is listed as unseen")
+steady = shape_with(supply={"stated": [dict(S["stated"][0], holds="steady")]})
+check(not any(a["title"] == "Count the days the tap is dry" for a in reading.rules(steady)["avenues"]), "a steady supply proposes no tally")
+bad_src = dict(S["stated"][0], name="Leaky Works Ltd", problem="PROBLEMTEXT")
+bad = shape_with(supply={"stated": [bad_src, S["stated"][1]]})
+check(bad["facts"]["supply_kind"]["v"] == "truck" and bad["facts"]["supply_second"] is None and bad["facts"]["supply_origin_km"] is None and bad["facts"]["supply_holds"] is None,
+      "a source with a problem contributes no fact")
+check(not any(w in json.dumps(reading.rules(bad)) + reading.prompt(bad, reading.rules(bad)) for w in ("Leaky Works", "PROBLEMTEXT")), "neither its name nor its problem is in the reading or the prompt")
+shifted = NODE_LON - 20.2 / (111.195 * _COS)                  # 20.2 km from the node's point, 20.55 km from the cell's middle
+typed = shape_with(supply={"stated": [dict(S["stated"][0], origin={"how": "stated", "name": None, "lat": NODE_LAT, "lon": shifted, "basin": "same"})]})
+mid, pt = wall_km_from_cell_middle(NODE_LAT, shifted), round(wall.dist_km((NODE_LON, NODE_LAT), shifted, NODE_LAT))
+check(mid != pt, f"the test origin tells the cell's middle ({mid}) from the node's point ({pt})")
+check(typed["facts"]["supply_origin_km"]["v"] == mid, f"its km is whole, from the middle of the cell, not from the node's point: {typed['facts']['supply_origin_km']}")
+check(str(NODE_LAT) not in json.dumps(reading.rules(typed)) and str(NODE_LON) not in json.dumps(reading.rules(typed)) and str(shifted)[:8] not in json.dumps(reading.rules(typed)),
+      "a typed origin puts no point in the reading")
+near0 = shape_with(supply={"stated": [dict(S["stated"][0], origin={"how": "stated", "name": None, "lat": NODE_LAT, "lon": NODE_LON, "basin": None})]})
+check(near0["facts"]["supply_origin_km"]["v"] == 0 and "The water here is piped by PDAM Tirta Mangutama, from works within a kilometre." in json.dumps(reading.rules(near0)),
+      "works within a kilometre are said so, never as 0 km")
+junk = shape_with(supply={"stated": [dict(S["stated"][0], origin={"how": "stated", "name": None, "lat": "x", "lon": 115.1, "basin": "same"})]})
+check(junk["facts"]["supply_origin_km"] is None and junk["facts"]["supply_kind"]["v"] == "piped", "a malformed origin holds no km, and raises nothing")
+tidy = shape_with(supply={"stated": [dict(S["stated"][0], name="  PDAM Tirta Mangutama. ")]})
+check(tidy["facts"]["supply_first"]["v"] == "PDAM Tirta Mangutama" and not any(".." in l for sx in reading.rules(tidy)["sections"] for l in sx["lines"]), "the keeper's name is kept as typed, less spaces and a closing full stop")
+check(shape_with(supply={"stated": [dict(S["stated"][0], name=" . ")]})["facts"]["supply_first"] is None, "a name that is empty after that holds no source")
+same = shape_with(supply={"stated": [S["stated"][0], dict(S["stated"][0], id="b", name="Other works")]})
+nl = next(sx for sx in reading.rules(same)["sections"] if sx["id"] == "needs")["lines"]
+check("It fails often." in nl and not any("fill" in l and "gap" in l for l in nl), "a second source of the same kind adds no 'fills the gap'")
+# the tally rests on its name, kind and holds, whatever else is stated, so its place among the six does not move
+TALLY = "Count the days the tap is dry"
+only3 = shape_with(supply={"stated": [{"id": "x", "name": "PDAM", "kind": "piped", "holds": "fails often", "origin": None, "problem": None}]})
+check(any(a["title"] == TALLY for a in reading.rules(only3)["avenues"]), "with only name, kind and holds, the tally is still among the six")
+rank = lambda doc: [a["title"] for a in reading.rules(doc)["avenues"]].index(TALLY)   # noqa: E731
+check(rank(only3) == rank(d), f"its rank does not change when km, basin and a second source are added ({rank(only3)} then {rank(d)})")
+check(any("Water supply as stated by the keeper of this node" in c for c in reading.credits(d, MANIFESTS)) and "Water works as drawn on OpenStreetMap, ODbL" in reading.credits(d, MANIFESTS),
+      "the keeper is credited beside the pack's own line")
+GOOD_WITH_SUPPLY = {**GOOD, "sections": {**GOOD["sections"], "needs": "The tap fails often and trucks fill the gap."}}
+RD = reading.rules(d)
+check(reading.accept(json.dumps(GOOD_WITH_SUPPLY), d, RD)[0] is not None, "a model's text saying the tap fails often is kept when the node's reading holds the supply lines")
+PD = reading.prompt(d, RD)
+check(f"The water here is piped by PDAM Tirta Mangutama, from works about {KM_PDAM} km away, in the same basin." in PD and "It fails often, and trucks fill the gap." in PD
+      and not any(c in PD for c in ("115.160", "-8.799", str(NODE_LAT)[:8], str(NODE_LON)[:8])),
+      "the prompt hands the model the node's two supply lines and no coordinate")
+print("  reading: where the water comes from is said, with no point and a whole km from the cell's middle, and credited")
 
 # ---------------------------------------------------------------- kept on the node, read by the household, written on a button
 # Driven through the app with the database and the model faked, as tests/test_cells.py drives its routes.
@@ -324,7 +406,7 @@ class Con:
 cur = Cur()
 src_reading = open("app/reading.py").read()
 reading._db = lambda: Con(cur)
-reading._held = lambda c: (HYDRO, ENERGY, INDEX, 2)        # what the packs and the cells hold, read in process on a node
+reading._held = lambda c: (HYDRO, ENERGY, INDEX, None, 2)        # what the packs and the cells hold, read in process on a node
 started, asked = [], []
 reading._spawn = lambda fn, *a: started.append((fn, a))
 reading._rungs = lambda: [online, home, small]
@@ -338,6 +420,20 @@ for level in ("off", "open"):
 check(c.get("/place/reading").status_code in (401, 403) and c.post("/place/reading").status_code in (401, 403), "a caller with no token reads and writes nothing")
 check(c.get("/place/reading", headers={"Authorization": "Bearer backup-tok"}).status_code == 401, "the backup token is refused here")
 check(c.post("/place/reading", headers=ACT).status_code in (401, 403) and not cur.rows, "the act token reads the reading and may not ask for one")
+# a community node set to share hands the reading to anyone, and still lets nobody without the admin token ask a model
+import placewords as _pw  # noqa: E402
+_kind, _lvl = os.environ.get("NODE_KIND"), main.SHARE_LEVEL()
+os.environ["NODE_KIND"] = "community"
+main._INDOOR.update(at=1.0, ids=set(), names=set())   # the indoor ids are read: the stranger filter answers
+check(c.get("/place/reading").status_code in (401, 403), "a community node that does not share keeps its reading") if _lvl != "open" else None
+main.settings.get, _get = (lambda k, d="": "open" if k == "SHARE_LEVEL" else _get(k, d)), main.settings.get
+pub = c.get("/place/reading")
+check(pub.status_code == 200 and pub.json().get("rules") and pub.json().get("can_write") is False, "a community node set to share answers its reading to a reader with no token")
+check(c.post("/place/reading").status_code in (401, 403), "and a reader with no token still may not ask for a fuller one")
+os.environ["NODE_KIND"] = "home"
+check(c.get("/place/reading").status_code in (401, 403), "a house set to share keeps its reading")
+main.settings.get = _get
+os.environ.pop("NODE_KIND") if _kind is None else os.environ.__setitem__("NODE_KIND", _kind)
 g = c.get("/place/reading", headers=ACT)
 b = g.json() if g.status_code == 200 else {}
 check(g.status_code == 200 and b.get("state") == "none" and b.get("written") is None and b.get("by") == "node" and b.get("can_write") is False
@@ -403,8 +499,11 @@ b = c.get("/place/reading", headers=ADMIN).json()
 check(b["state"] == "refused" and b["refused"] == "took too long" and b["can_write"] is True, f"a writing older than ten minutes no longer holds the button: {b.get('state')} {b.get('refused')}")
 check(c.post("/place/reading", headers=ADMIN).json() == {"state": "writing", "id": 5} and len(started) == 1, "and a new press starts a new one")
 init = open("init.sql").read()
-check("CREATE TABLE IF NOT EXISTS place_readings" in init and init.rstrip().endswith("INSERT INTO schema_version (version) VALUES ('0.66') ON CONFLICT DO NOTHING;"),
-      "the table is in init.sql, at schema 0.66")
+_versions = re.findall(r"INSERT INTO schema_version \(version\) VALUES \('([0-9.]+)'\) ON CONFLICT DO NOTHING;", init)
+_top = max(_versions, key=lambda v: tuple(map(int, v.split("."))))
+check("CREATE TABLE IF NOT EXISTS place_readings" in init and "VALUES ('0.66')" in init
+      and init.rstrip().endswith(f"INSERT INTO schema_version (version) VALUES ('{_top}') ON CONFLICT DO NOTHING;"),
+      "the table is in init.sql (schema 0.66), and init.sql ends with its highest schema_version")
 print("  reading: the routes are the household's, the admin token alone may ask a model at home, one writing at a time, and a refusal keeps the node's reading")
 
 # ---------------------------------------------------------------- the two pages (app/static/doors-sheet.js reportPages)
@@ -472,16 +571,16 @@ check(ft.get("ruled") == "Reading written 17 November 2026 by this node"
 place_js = open("app/static/doors-place.js").read()
 foot_html = html[html.index('id="preportfoot"'):html.index('id="preport"')]
 check("A plan of the map as you have it on screen. A reading of the place, with ways to improve it." in foot_html, "the foot says the report reads the place")
-check(re.search(r"function pages\(RD\) \{[^}]*footWho\(RD\)", place_js, re.S) and "if (PWHO || !DOORS_TOKEN()) return" in place_js
-      and not NAMES.search(foot_html), "the line is asked for once, on a screen holding the token, and a new reading rewrites it")
+check(re.search(r"function pages\(RD\) \{[^}]*footWho\(RD\)", place_js, re.S) and "if (PWHO) return; PWHO = true;" in place_js
+      and "if (!DOORS_TOKEN() && !notAHouse()) {" in place_js
+      and not NAMES.search(foot_html), "the line is asked for once, by a screen holding the token or any screen of a community node, and a new reading rewrites it")
 print("  reading: the foot of Place says who wrote the reading and when")
 
 # ---------------------------------------------------------------- what describes the report names nobody either
 # Tomas, 17 Nov 2026: "it is for consumption, so do not mention the names of experts behind it". The prompt in
-# app/reading.py is the one place they live; the layer list's own docs keep McHarg, by his ruling of 4 Nov.
+# app/reading.py is the one place they live.
 for path, start, end in (("docs/site/place.md", "### The reading, and ways to improve the place", "## Folding"),
                          ("docs/site/api.md", "### GET /place/reading", "### POST /area"),
-                         ("docs/SPEC_place_report.md", "## 11 · The reading", None),
                          ("CHANGELOG.md", "**The Place report reads the place.**", "\n\n- **")):
     text = open(path).read()
     check(start in text, f"{path} has no '{start}'")
@@ -491,7 +590,7 @@ for path, start, end in (("docs/site/place.md", "### The reading, and ways to im
         check(len(part) > 300 and not NAMES.search(part), f"{path}: the part on the reading names a person, or is missing")
 src = open("app/reading.py").read()
 held_in = src[src.index("MANNER = ("):src.index("UNITS = re.compile")]
-check(len(NAMES.findall(held_in)) >= 10 and not NAMES.search(src.replace(held_in, "")), "in app/reading.py the names are in the prompt's manner and the refusal's pattern, and nowhere else")
+check(len(NAMES.findall(held_in)) >= 5 and not NAMES.search(src.replace(held_in, "")), "in app/reading.py the names are in the refusal's pattern, and nowhere else")
 print("  reading: the docs, the API page, the spec and the changelog describe it without naming anybody")
 
 if fails:

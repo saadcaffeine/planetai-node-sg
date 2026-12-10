@@ -1,5 +1,5 @@
 # Federation and the Index
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 This is the part that joins the network. With a parent set, a house becomes one cell in a district's picture
 without its readings leaving the house: every hour it sends up hourly means and the timestamps of its alerts,
@@ -33,10 +33,18 @@ To make one node the child of another:
    changed key, shows as `the parent refused /aggregates (401): …` with the parent's own sentence, and it stays in
    Set up › Machine on the child until a push goes through. On the parent the child's sensors appear as
    `<child>/<sensor_id>` with `kind='child'`, in the parent's custody, so they count toward a `live` cell.
+   A caller without the token reads them as a home nearby (`home-1/outdoor-1`), never the child's name or a kit
+   number, because a kit's public page says where it stands.
    The house's raw readings are still at home.
+4. Look at both Node doors. The parent lists the child first under The nodes around it, with its sensors and when it
+   was last heard, and its flow draws a link from the nodes that send to it. The child names its parent there,
+   says when its hourly means last went, and its flow's "Hourly means, to a community node" row says the same.
 
 Through those two routes a parent never sees a child's raw rows, its room names, its people, its sentences or its
 coordinates.
+
+A community node asks nobody to act, so it has no act of its own: it records no answer and draws no button. What it
+sends and reads of its children is unchanged, and the ρ it computes counts only its children's households.
 
 ## Each node is a key
 
@@ -65,7 +73,11 @@ node's `.env` to start a second node, because the copy is the same node.
 
 The last two hours of `readings_1h`, the node's hourly means, for its own sensors and its children's only
 (custody), leaving out every channel whose role is `private`. A peer's station and a model sampled at the node
-stay home: the parent would count them as its own.
+stay home: the parent would count them as its own. Rooms stay home too. A child sends the hourly means of a sensor
+marked indoor only when its keeper sets `PARENT_INDOOR=on`. The node goes by the mark each sensor carries, inside
+or outside, which Set up › Rooms shows next to its id. A LAN sensor is outside unless `SENSOR_INDOOR=1` and a radio
+is outside unless it is in `MESH_INDOOR_NODES`, so read that list before you name a parent. A parent's cells that
+read rooms, the hot nights of the heat pack for one, fill only from the children that turned it on.
 
 ```json
 {"schema": "aggregates-v0", "node": "bayu-ungasan", "scale": "community",
@@ -83,7 +95,9 @@ complete; the parent keeps the later mean.
 
 ### POST /events
 
-The last 36 hours of alerts, as timestamps only:
+The last 36 hours of alerts, as timestamps only. A room's alerts stay home on the same switch as its means. With
+`PARENT_INDOOR` off, an alert goes up if its sensor is marked outside. One with no sensor of its own, a line about
+the whole node for example, goes up if its rule is one this node loads and its SQL reads no room:
 
 ```json
 {"schema": "events-v0", "node": "bayu-ungasan", "scale": "community",
@@ -200,14 +214,17 @@ lab within reach: a place with a name and a point, no readings, never in custody
 the node can say where somebody could go and make or fix something (see
 [Packs that ship](packs-reference.md#make)).
 
-## Not built: discovery
+## Discovery
 
-[`docs/SPEC_discovery.md`](../SPEC_discovery.md) is about discovery, and it is not built. A node that chooses to be
-discoverable would answer what `GET /presence` already returns: its name, a coarse H3 cell (resolution 3, about sixty
-kilometres across), its version and its kind. On the tailnet the host would read the peer list and the node
-would ask each peer's `/presence` once an hour; on radio, the Reticulum bridge already announces the same body.
-Being discoverable gives nobody access: `SHARE_LEVEL` still decides who may read what, and nothing discovered
-enters `sensors`, `cells` or any count.
+Nodes can hear each other over Reticulum. With presence on (`planetai reticulum` asks), the bridge announces what
+`GET /presence` returns, the node's name, ID, version, kind and a coarse H3 cell (resolution 3, about sixty kilometres
+across), to the Fab City hub, and the node lists the nodes it hears on its Node door with how far each is, cell centre
+to cell centre. Hearing a node gives nobody access: `SHARE_LEVEL` still decides who may read what, and nothing heard
+enters `sensors`, `cells` or any count. [Reticulum](reticulum.md) says how to turn it on. `planetai hello` sends this
+node's entry to the programme's inbox so it can be added to `registry.json` without a GitHub account.
+
+What [`docs/SPEC_discovery.md`](../SPEC_discovery.md) also proposes is not built: asking each peer's `/presence` over
+the tailnet once an hour, and showing what a heard node says as a `kind='peer'` row.
 
 Identity is built, as [Each node is a key](#each-node-is-a-key) says, and the shared `AGGREGATE_TOKEN` stays. The token
 says who may push, and the key says who is pushing.

@@ -1,11 +1,11 @@
 # Data schema
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Everything the node knows sits in one Postgres database, `planetai`, on the machine itself. A pack's rules and cells are SQL written against the tables and views on this page, and a person debugging a node at 9 pm reads the same ones with `psql`. The raw readings live in `readings` and stay here: "No raw readings leave the instance that recorded them" (ARCHITECTURE.md). What goes up to a parent is `readings_1h`, the hourly means, and the timestamps in `alerts` and `actions`.
 
 `init.sql` is the whole schema, and it is written to be run twice: `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE … ADD COLUMN IF NOT EXISTS`, and `DROP VIEW` then `CREATE VIEW`. Postgres runs it on its own only when the data volume is first created, so `update.sh` applies the same file to the existing database on every update, and `planetai restore` applies it after a restore. There are no other migration files. Schema changes are additive by rule (SPEC §5): no dropped columns, no renames, no destructive migrations, which is what makes a rollback a `git checkout <tag>` and a restart instead of a restore. The one column ever dropped is `events.cleared_at`, which nothing had written. `schema_version` records where a node is, and `/health` reports it.
 
-`init.sql` holds 26 tables, 4 views, 1 materialized view, 1 trigger and 1 role. The `place` pack adds four tables of its own and the `index` pack one.
+`init.sql` holds 31 tables, 4 views, 1 materialized view, 1 trigger and 1 role. The `place` pack adds four tables of its own and the `index` pack one.
 
 ## Tables
 
@@ -20,7 +20,7 @@ One row per thing that produces readings, and per place the node was told about.
 | `name` | text | the place, as the person named it: the `room` when the household set one, else the platform's name |
 | `room` | text | the household's word for where the sensor is, set with `PATCH /sensors/{sid}`; a trigger makes it the `name` whatever writes the row |
 | `source_name` | text | the platform's own name, kept while a `room` stands in for it |
-| `lat`, `lon` | double | position. A reader without a token gets the centre of the node's cell for a sensor in `custody`, and three decimals for any other row |
+| `lat`, `lon` | double | position. A reader without a token gets the centre of the node's cell for a sensor in `custody`, the centre of its own cell for a `model` or `map` row, and three decimals for any other row |
 | `indoor` | bool | measures a room; never in an ambient average |
 | `local` | bool | the person's own **and** in one of the node's own cells (`node_cells`), set again on every poll |
 | `kind` | text | `sensor` · `portal` · `model` · `survey` · `child` · `peer` · `facility`, as `init.sql` lists them; the `place` pack also writes `map` |
@@ -31,7 +31,7 @@ One row per thing that produces readings, and per place the node was told about.
 
 The one `survey` row is `things:<node>`, the counts of the things a home keeps. Nothing writes `peer`; it is named in `init.sql` and in the `custody` expression.
 
-A facility has no readings. `kind = 'facility'` is a place with a name and a point, and the `make` pack writes it: with `MAKE_ENABLED=1` it stores each active lab within `MAKE_RADIUS_KM` as one row, `sensor_id` `lab-<slug>`, `source` `fablabs-io`, `local` false, `scale` `community`, `cadence` `P30D`. Its `meta` holds `slug`, `capabilities`, `kind_name`, `city`, `country_code`, `distance_km`, `url`, `registry_slug`, `snapshot`, `fetched` and `attribution`. No `readings` row is written for it, so it is in neither `stats` nor `observations`; `/issues` reads it straight from `sensors`. Because `local` is false, `custody` is false, and a fab lab can never make an Index cell say `live`.
+A facility has no readings. `kind = 'facility'` is a place with a name and a point, and the `make` pack writes it: with `MAKE_ENABLED=1` it stores each active lab within `MAKE_RADIUS_KM` as one row, `sensor_id` `lab-<slug>`, `source` `fablabs-io`, `local` false, `scale` `community`, `cadence` `P30D`. Its `meta` holds `slug`, `capabilities`, `kind_name`, `city`, `country_code`, `distance_km` (whole km from the middle of the node's res-8 cell), `url`, `registry_slug`, `snapshot`, `fetched` and `attribution`. No `readings` row is written for it, so it is in neither `stats` nor `observations`; `/issues` reads it straight from `sensors`. Because `local` is false, `custody` is false, and a fab lab can never make an Index cell say `live`.
 
 ### `readings`
 
@@ -87,7 +87,7 @@ The seven stages do different things, and three of them are never posted by a pe
 
 An `acknowledged` or `acted` row with a `choice` answers a button of the alert's own, one row for each person's choice. An `acknowledged` or `acted` row with an `event_id` answers an alert event. On `ALERT_ENGINE=events`, ρ and its funnel count each event the engine sent at act level once, answered by a row with an `event_id`; the rows of the packs the engine replaced are left out from its first sent message on. `GET /effect` and the push to a parent read only rows with an `alert_id`.
 
-With `DECISION_REQUIRED=1`, `POST /actions` refuses an `acted` row for an alert that has no `decided` row yet. The table itself does not enforce that.
+On a community node `POST /actions` answers 409 to anything but a `decided` row, because it asks nobody to act. With `DECISION_REQUIRED=1`, `POST /actions` refuses an `acted` row for an alert that has no `decided` row yet. The table itself does not enforce that.
 
 ### `reports`
 
@@ -149,6 +149,18 @@ Every message the engine decided, sent or held.
 | `text` | text | the message as rendered, or null when it could not be |
 | `action_id` | text | the action it carried; null for an all-clear or when none was chosen |
 
+### `predictions` and `models`
+
+The node's own forecast ([Predict](predict.md)). A `predictions` row is one hour of one forecast: `model_id` (`<name>@<revision>`), `sensor_id`, `metric`, `origin` (the local day the forecast starts at), `ts`, `p10`, `p50` and `p90`, and `made_at`. `models` has one row per model: `model_id`, `name`, `revision`, `first_run` and `last_try`, the last attempt at the nightly run. A prediction is never a reading: no rule, cell or export reads it, and scores are worked out on read. Both are revoked from `planetai_ro`.
+
+### `subscribers` and `feed_queue`
+
+A community node's feeds ([Feeds](feeds.md)). `subscribers` is one row per chat: `chat_id`, `feeds`, `lang` (`en` or `id`), `since` and `last_sent`; no name, no username. `feed_queue` holds the lines waiting for them: `id`, `ts`, `feed`, `rule_id`, `texts` (`{"en", "id"}`), `urgent` and `done`. `subscribers` is revoked from `planetai_ro`, and `backup.sh` leaves the rows of both out of a dump, so a `/stop` does not come back from a restore.
+
+### `data_cuts`
+
+`name` and `cut_at`: one row, `cell-middle`, written by the first poll of a node that measures distances from the middle of its cell, after it removes the past rows of those figures once ([Concepts](concepts.md)). `/export` leaves out the text of an alert raised before `cut_at`.
+
 ### `channel_roles`
 
 What each `(source, metric)` is, written at every start from `config/channels.yml` and every pack's `channels.yml`: `role` (`ambient` · `enclosure` · `device_health` · `derived` · `index` · `private`), `comparable`, `unit`, `reference` and `declared_by`. A `private` reading is used on the page, by rules and by cells, and never in the export, a parent's aggregates, the report bundle or an agent's read.
@@ -159,7 +171,7 @@ What each `(source, metric)` is, written at every start from `config/channels.ym
 
 ### `schema_version`
 
-`version`, `applied_at`; one row per schema step: 0.4, 0.14, 0.20 to 0.23, 0.50 to 0.52, and 0.54 to 0.66. There is no 0.53 row; the alert-event tables are created without one. An up-to-date node reports `0.66` at `/health`.
+`version`, `applied_at`; one row per schema step: 0.4, 0.14, 0.20 to 0.23, 0.50 to 0.52, and 0.54 to 0.69. There is no 0.53 row; the alert-event tables are created without one. An up-to-date node reports `0.69` at `/health`.
 
 ### `release_notices`
 
@@ -239,11 +251,11 @@ Sensors land in `stats`. Slow sources (portals, models, maps) land in `observati
 
 ## The read-only role
 
-`planetai_ro` is `NOLOGIN`, has `SELECT` on every table except `settings`, `captures`, `things`, `learnings`, `digests`, `household`, `place_photo_asks` and `place_photo_asks_in`, and writes nothing. Every rule and every cell runs as it, one statement at a time with `SET LOCAL ROLE`, so a rule cannot read a token into an alert text or change a row. Grafana's login, `planetai_grafana`, is a member of it, made by the `grafana-role` container and not by `init.sql` ([Grafana](grafana.md)).
+`planetai_ro` is `NOLOGIN`, has `SELECT` on every table except `settings`, `captures`, `things`, `learnings`, `digests`, `household`, `place_photo_asks`, `place_photo_asks_in`, `predictions`, `models` and `subscribers`, and writes nothing. Every rule and every cell runs as it, one statement at a time with `SET LOCAL ROLE`, so a rule cannot read a token into an alert text or change a row. Grafana's login, `planetai_grafana`, is a member of it, made by the `grafana-role` container and not by `init.sql` ([Grafana](grafana.md)).
 
 ## Time and place inside the database
 
-The session time zone is `NODE_TZ`, so `date_trunc('day', ts)` and `extract(hour from ts)` mean the household's day and hour; readings themselves are UTC instants. The node's position is available to SQL as `current_setting('planetai.lat')` and `current_setting('planetai.lon')`. The app sets both on every connection it opens. A `psql` session does not go through the app, so there an hour-of-day query answers in the database's own time zone and `planetai.lat` is not set.
+The session time zone is `NODE_TZ`, so `date_trunc('day', ts)` and `extract(hour from ts)` mean the household's day and hour; readings themselves are UTC instants. The node's position is available to SQL as `current_setting('planetai.lat')` and `current_setting('planetai.lon')`, and the middle of its res-8 cell as `current_setting('planetai.clat')` and `current_setting('planetai.clon')`. The app sets both on every connection it opens. A `psql` session does not go through the app, so there an hour-of-day query answers in the database's own time zone and `planetai.lat` is not set.
 
 ## The database image
 
@@ -254,7 +266,7 @@ The `db` service runs `imresamu/postgis:16-3.4-alpine`, Postgres 16 with PostGIS
 `backup.sh` runs nightly at 03:17 from cron, or on demand with `planetai backup`.
 
 1. It refuses a `BACKUP_DIR` under `/Volumes`, `/mnt` or `/media` that is not mounted, instead of creating a local folder with the NAS's name.
-2. It runs `pg_dump` with the `settings` table's rows left out (the table stays in the dump, empty), gzips it to `<node>-<date>.sql.gz`, and keeps it only if it is a valid gzip holding a `readings` table.
+2. It runs `pg_dump` with the rows of `settings`, `subscribers` and `feed_queue` left out (the tables stay in the dump, empty), gzips it to `<node>-<date>.sql.gz`, and keeps it only if it is a valid gzip holding a `readings` table.
 3. It deletes dumps older than `BACKUP_KEEP` days (default 30).
 4. It writes yesterday's `/export` to `exports/<node>/YYYY-MM-DD.json` when `EXPORT_ENABLED=1` (the default), and adds it to IPFS when `IPFS_PUBLISH=1`.
 5. It copies the dumps and exports to `BACKUP_REMOTE` with rclone, if that is set.

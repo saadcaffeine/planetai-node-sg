@@ -111,7 +111,7 @@ console.log(JSON.stringify({
   names: JSON.parse(fs.readFileSync('app/issues/fixtures/node1-2026-10-06-figures.json', 'utf8')).sensors.map(s => s.name.trim()).filter(n => n.length > 3),
   lab: W0.lab.name,
   /* one fresh ring station: the engine sets the ring's source to that sensor's own name (engine.py _from_stats) */
-  ring1: M.wallStory(W0, mkD({ air: { ...cap.air, line: 15, stack: { ...cap.air.stack, ring: { ...cap.air.stack.ring, n: 1, source: 'K ROOM - BAYU HOLES' } } } })),
+  ring1: M.wallStory(W0, mkD({ air: { ...cap.air, line: 15, stack: { ...cap.air.stack, ring: { ...cap.air.stack.ring, n: 1, source: 'Sensor 3' } } } })),
   /* every name the node holds, put where a source or a title could carry it */
   named: (() => { const names = JSON.parse(fs.readFileSync('app/issues/fixtures/node1-2026-10-06-figures.json', 'utf8')).sensors.map(s => s.name);
     return names.map(n => M.wallStory(W0, mkD({ air: { ...cap.air, line: 15, stack: { room: { ...cap.air.stack.room, source: n }, yard: { ...cap.air.stack.yard, source: n },
@@ -324,3 +324,104 @@ assert sea["gap"] == {"crests": 0, "wind": 0}, ("a neighbour's speed or period d
 assert sea["dir"] == [{"crests": 1, "wind": 0}, {"crests": 0, "wind": sea["dir"][1]["wind"]}] and sea["dir"][1]["wind"] > 0, ("a neighbour's bearing drawn", sea["dir"])
 print("  mount: the wind and the crests read their own hour, and are off for it when it lacks one of theirs")
 print("  mount: the sea is read again when its tiles come or the map rests, never while it glides; the crests fade back in")
+
+# ---- a community or district node's Wall (app/placewords.py, Tomas 25 Nov 2026): it starts at its own size and its
+# words never call it a house; the base size it walks through is "a house", not "the house". A house reads as it did.
+out2 = subprocess.run(["node", "-e", """
+const M = require('./app/static/doors-wallmap.js'), fs = require('fs');
+const W0 = JSON.parse(fs.readFileSync('tests/fixtures/wall-node1.json', 'utf8'));
+const cap = JSON.parse(fs.readFileSync('app/issues/fixtures/node1-2026-10-06-figures.json', 'utf8')).issues.issues;
+const I = {}; for (const [k, it] of Object.entries(cap)) I[k] = { ...it, line: (it.line || {}).value ?? null };
+const D = { issues: I }, G = { vector: true };
+const words = st => st.flatMap(s => [s.name, s.what, ...s.chapters.flatMap(c => [c.title, c.says, c.src])]).join('\\n');
+const house = M.wallStory({ ...W0, house: true, own: 'base' }, D, G), old = M.wallStory(W0, D, G);
+const place = M.wallStory({ ...W0, house: false, own: 'community' }, D, G);
+console.log(JSON.stringify({ house: words(house), old: words(old), place: words(place),
+  hl: M.houseless("Fine dust in the house. The house's cell, 3 km from the house; Lighthouse Road; the household; It is the household's. It is the household’s. Answers, from the household. What this home keeps; a home nearby"),
+  start: [M.ownIndex(place, 'community'), M.ownIndex(place, 'city'), M.ownIndex(house, 'base'), M.ownIndex(place, undefined)] }));
+"""], capture_output=True, text=True, cwd=ROOT)
+assert out2.returncode == 0, out2.stderr[-600:]
+R2 = json.loads(out2.stdout)
+assert R2["house"] == R2["old"], "a /wall without `house` and a house's /wall tell the same story"
+assert re.search(r"\bthe house\b", R2["house"]), "a house's Wall still says the house"
+_left = [l for l in R2["place"].split("\n") if re.search(r"\b(the|this) house\b|\bhouse's\b", l, re.I)]
+assert not _left, ("a community node's Wall calls it a house", _left)
+assert "a house, its cell and the six around it" in R2["place"], "the base size, walked through by a community node"
+assert R2["hl"] == "Fine dust indoors. This place's cell, 3 km from this place; Lighthouse Road; the household; It is the keeper's. It is the keeper's. Answers, from its keeper. What this place keeps; a home nearby", R2["hl"]
+assert R2["start"] == [1, 2, 0, 0], R2["start"]
+print("  wall: a community node starts at its own size and never calls itself a house; a house's story is unchanged")
+
+# ---- the final review's findings (25 Nov 2026): a name never passes through the swap; the Wall's ask says this place
+# from its first draw (/health's kind, before /wall arrives); the footer and the Data door's heading follow the kind;
+# reduced motion rests on the node's own size; doors-data.js keeps strict mode.
+out3 = subprocess.run(["node", "-e", """
+const M = require('./app/static/doors-wallmap.js'), fs = require('fs'), vm = require('vm');
+const W0 = JSON.parse(fs.readFileSync('tests/fixtures/wall-node1.json', 'utf8'));
+const cap = JSON.parse(fs.readFileSync('app/issues/fixtures/node1-2026-10-06-figures.json', 'utf8')).issues.issues;
+const I = {}; for (const [k, it] of Object.entries(cap)) I[k] = { ...it, line: (it.line || {}).value ?? null };
+const lab = { ...(W0.lab || { km: 3 }), name: 'The House of Making' };
+const place = M.wallStory({ ...W0, lab, house: false, own: 'community' }, { issues: I }, { vector: true });
+const says = place.flatMap(s => s.chapters.map(c => c.says)).join('\\n');
+const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), wall = fs.readFileSync('./app/static/doors-wall.js', 'utf8');
+const pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0];
+const ctx = { houseless: M.houseless, notHouse: M.notHouse, D: { health: { kind: 'community' } } };
+vm.createContext(ctx);
+vm.runInContext([pick('esc'), pick('asHouse')].join('\\n') + '\\n' + wall.match(/const oneLine[\\s\\S]*?\\n};\\n/)[0]
+  + wall.match(/function wallAsk[\\s\\S]*?\\n}\\n/)[0] + '\\nout = wallAsk({ asking: [{ says: "" }] });', ctx);
+const askPlace = ctx.out; ctx.D.health.kind = 'home'; vm.runInContext('out = wallAsk({ asking: [{ says: "" }] });', ctx);
+console.log(JSON.stringify({ labKept: says.includes('The House of Making'), askPlace, askHouse: ctx.out,
+  kinds: ['community', 'district', 'home', 'business', '', undefined, 'Community'].map(M.notHouse) }));
+"""], capture_output=True, text=True, cwd=ROOT)
+assert out3.returncode == 0, out3.stderr[-700:]
+R3 = json.loads(out3.stdout)
+assert R3["labKept"], "a lab's name went through the swap"
+assert "this place" in R3["askPlace"] and "house" not in R3["askPlace"], R3["askPlace"]
+assert "this house" in R3["askHouse"], R3["askHouse"]
+assert R3["kinds"] == [True, True, False, False, False, False, True], R3["kinds"]
+_core = (ROOT / "app/static/doors-core.js").read_text(); _data = (ROOT / "app/static/doors-data.js").read_text()
+_wall = (ROOT / "app/static/doors-wall.js").read_text()
+assert "asHouse('This house')" in _core and "A home monitor" in _core and "notHouse(h.kind)" in _core, "the footer follows the kind"
+assert "asHouse('What this house reads')" in _data, "the Data door's heading follows the kind"
+assert "wallScale(0, true)" not in _wall and _wall.count("wallScale(o, true)") + _wall.count("wallScale(wallOwn(), true)") == 2, \
+    "reduced motion rests on the node's own size, both when it loads and when it is turned on"
+assert _data.lstrip().startswith("'use strict';"), "doors-data.js lost strict mode"
+print("  wall: names untouched, the ask says this place from the first draw; footer, heading, still view and strict mode")
+
+# ---- the kind at the top, and a community node's page (Tomas, 25 Nov 2026): every page says Private node or Community
+# node beside the name; a community node's doors never say house, through one pass over the page (placeWords) that
+# uses the Wall's table; the Node door lists the nodes that send to it, and a child says where its means went.
+out4 = subprocess.run(["node", "-e", """
+const L = require('./app/static/doors-load.js'), M = require('./app/static/doors-wallmap.js'), fs = require('fs');
+const kinds = ['home', 'business', 'community', 'district', '', undefined, 'Community'].map(L.nodeKind);
+const stranger = L.sendersOf([{ sensor_id: 'home-1/outdoor-1', name: 'a home nearby · outdoor 1', kind: 'child' },
+  { sensor_id: 'home-1/outdoor-2', name: 'a home nearby · outdoor 2', kind: 'child' }, { sensor_id: 'sc-1', kind: 'sensor', local: true },
+  { sensor_id: 'home-2/outdoor-1', name: 'a home nearby · outdoor 1', kind: 'child' }],
+  { 'home-1/outdoor-1': { pm25: [5, 40] }, 'home-1/outdoor-2': { pm25: [6, 12], temp: [28, 70] } });
+const trusted = L.sendersOf([{ sensor_id: 'child-a/sc-19874', name: 'Sensor 2', kind: 'child' }]);
+/* every "this house" or "the house" the doors hold, in their files as written, read through the Wall's table */
+const files = fs.readdirSync('app/static').filter(f => /^doors.*\\.(js|html)$/.test(f));
+const left = files.flatMap(f => M.houseless(fs.readFileSync('app/static/' + f, 'utf8')).split('\\n')
+  .filter(l => /\\b(this|the) house\\b/i.test(l) && !/^\\s*(\\/\\/|\\/\\*|\\*)/.test(l)).map(l => f + ': ' + l.trim().slice(0, 90)));
+console.log(JSON.stringify({ kinds, stranger, trusted, left }));
+"""], capture_output=True, text=True, cwd=ROOT)
+assert out4.returncode == 0, out4.stderr[-700:]
+R4 = json.loads(out4.stdout)
+assert R4["kinds"] == ["Private node", "Private node", "Community node", "Community node", "Private node", "Private node",
+                       "Community node"], R4["kinds"]
+assert R4["stranger"] == [{"id": "home-1", "label": "a home nearby", "sensors": 2, "silent": 12},
+                          {"id": "home-2", "label": "a home nearby", "sensors": 1, "silent": None}], R4["stranger"]
+assert R4["trusted"] == [{"id": "child-a", "label": "child-a", "sensors": 1, "silent": None}], R4["trusted"]
+assert not R4["left"], ("a phrase the Wall's table leaves as a house on a community node", R4["left"][:5])
+_core = (ROOT / "app/static/doors-core.js").read_text(); _node = (ROOT / "app/static/doors-node.js").read_text()
+_html = (ROOT / "app/static/doors.html").read_text(); _mob = (ROOT / "app/static/mobile.js").read_text()
+_main = (ROOT / "app/main.py").read_text()
+assert _core.count("placeWatch(") == 3 and "new MutationObserver" in _core and "if (t !== n.nodeValue)" in _core, \
+    "both ways in start the watch, and a text that did not change is never written back (no loop)"
+assert _core.count("whoHTML(") == 2 and _mob.count("h.kind)") == 2, "the kind is beside the name on both pages, locked too"
+assert "sendersOf(D.sensors, D.stats15)" in _node and "...(community && !P ? [] : [parentRow])" in _node, \
+    "the flow draws what other nodes send, and a community node with no parent sends nothing further"
+assert "reticulumBlock();" in _node and 'id="reticulum" data-learn="node-reticulum"' in _html, "the Node door has Reticulum"
+assert 'state["parent"] = {"node": answer.get("node")' in _main and '"accepted": len(rows), "node": NODE' in _main \
+    and '"parent": {**{"node": None, "at": None, "sensors": None}' in _main, \
+    "a child keeps where its means went, the parent says its name, /health carries both"
+print("  kind: private or community at the top; no house left on a community node's doors; senders, parent and Reticulum on Node")

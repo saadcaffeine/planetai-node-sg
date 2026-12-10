@@ -1,12 +1,12 @@
 'use strict';
 /* PLACE · the map workbench (R36, 7 Oct 2026). MapLibre draws the base, deck.gl draws the node's data over it.
 
-   REFERENCE LOCK (Refero, docs in the R36 note):
-   - Mapbox's cartographic rule: the map is neutral and the data is the only colour. One signal hue, the node's
+   THE DRAWING'S RULES:
+   - The map is neutral and the data is the only colour. One signal hue, the node's
      --cells blue, for the cell and focus; orange stays the satellite's alone. No second accent.
-   - mono's 1 px rules and tracked mono labels.
+   - 1 px rules and tracked mono labels.
    - The v2 drawing (SPEC_place_microgis §4, 4 Nov 2026), after Option A (15 Oct): the cake on the left as plain rows with
-     switches (OneSoil's layer list; a dot until 17 Nov 2026), the screen black in both registers with its tools, scales and hour on it as
+     switches (a plain layer list; a dot until 17 Nov 2026), the screen black in both registers with its tools, scales and hour on it as
      chips, the tools in a menu on the top line (5 Nov 2026; the right column before), the inspector a status line under the screen and the marks around the house a list.
 
    SCALE. The H3 resolution drawn follows the zoom: the finest rung whose cell is at least 56 px to an edge on
@@ -18,6 +18,43 @@
    routes, asked with this screen's token (token-only at every SHARE_LEVEL); the plan is the node's own
    GET /place/geojson. Without the token the map says what it is not drawing, and why. */
 
+/* A COMMUNITY NODE'S TERRITORY (Place, community only). /wall's community size carries `fine`: the 49 res-8 cells inside
+   its seven res-7 cells, each with the ring the node computed. Each cell gets one value; where several things stand in
+   one cell the first of own > child > station > mesh > read > unread wins. own is the node's cell; child a home that
+   sends to it, at the cell its point falls in and never drawn at the point; station a public station; mesh a radio the
+   gateway hears with a position; read one of the node's own sensors heard in the last 24 h (stats15's silent minutes).
+   A child, station or radio outside the seven goes to `outside`, listed under the map. Null without `fine`: a private
+   node's map is unchanged. Pure: tests/test_roles.py. */
+const TERR_RANK = ['own', 'child', 'station', 'mesh', 'read', 'unread'];
+function territoryCells(wall, sensors, stats15) {
+  const com = ((wall && wall.scales) || []).find(s => s.k === 'community');
+  if (!com || !com.fine) return null;
+  const inRing = (x, y, r) => { let o = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) o = !o; } return o; };
+  const cellOf = (lon, lat) => (com.fine.find(c => inRing(lon, lat, c.ring)) || {}).id;
+  const cells = new Map(com.fine.map(c => [c.id, c.id === wall.home ? 'own' : 'unread'])), outside = [];
+  const heard = s => Object.values((stats15 || {})[s.sensor_id] || {}).some(v => v && v[1] != null && v[1] <= 1440);
+  for (const s of sensors || []) {
+    if (s.lat == null || s.lon == null) continue;
+    const v = s.kind === 'child' ? 'child' : s.kind !== 'sensor' ? null : String(s.sensor_id).startsWith('msh') ? 'mesh'
+      : !s.local ? 'station' : heard(s) ? 'read' : null;
+    if (!v) continue;
+    const id = cellOf(s.lon, s.lat);
+    if (!id) { if (v !== 'read') outside.push(s); continue; }
+    if (TERR_RANK.indexOf(v) < TERR_RANK.indexOf(cells.get(id))) cells.set(id, v);
+  }
+  return { cells, outside, fine: com.fine };
+}
+
+/* one row per device: a sensor read once by its own network and again through another ("Suluban (AirGradient)" and
+   "Suluban (OpenAQ)", "K UNGASAN" and "K UNGASAN (Smart Citizen)") is one row, the one with a distance kept */
+function oneEach(rows, d) {
+  const key = m => m.name ? String(m.name).replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase() : null, seen = new Map();
+  for (const m of rows) { const k = m.house || m.held || !m.pub && !m.own ? null : key(m);
+    if (k == null) { seen.set(Symbol(), m); continue; }
+    const was = seen.get(k); if (!was || (d(was) == null && d(m) != null)) seen.set(k, m); }
+  return [...seen.values()];
+}
 (function () {
 const PM = { map: null, overlay: null, res: 8, tool: 'select', measure: [], hover: null, pick: null,
   on: {}, alpha: {}, plan: null, land: null };
@@ -31,6 +68,8 @@ const PAL = {
 };
 /* the screen is black in both registers (SPEC_place_microgis §4, Tomas 4 Nov 2026); Now's map keeps the page's (groundBase),
    and the sheet's picture on Paper takes the light one while it is taken (placeSheet) */
+/* the blue the water layers share: the rivers, the basins and the supply */
+const WATER = [110, 190, 255];
 const P = () => (PM.sheet && PM.sheet.paper ? PAL.light : PAL.dark);
 
 /* ---------------------------------------------------------------- scales: named rungs of the ladder */
@@ -58,6 +97,9 @@ const LAYERS = [
   /* the grid's plants (sized by MW), substations and cable heads the energy pack read from OSM (GET /energy), and the MW
      made inside each of the node's seven cells: stock, so built (energy-pack design §5.6). Points and cells are token-only. */
   { id: 'energy', cake: 'built', pack: 'energy', src: 'OSM', name: 'Power grid', sub: 'plants, substations and cable heads, OpenStreetMap', on: false, empty: true },
+  /* where the water comes from: the works the supply pack read from OSM and the sources its keeper stated (GET /supply).
+     A stranger is given the works and no typed point, so the layer draws only what it was given. */
+  { id: 'supply', cake: 'built', pack: 'supply', src: 'OSM', name: 'Water supply', sub: 'works, reservoirs, wells and towers, OpenStreetMap', on: false, empty: true },
   /* the species somebody here confirmed in the household's images (SPEC_species §4), token-only: GET /species. GBIF's
      open records are a count per species (the list under this row), never points, so nothing hollow is drawn for them. */
   { id: 'species', cake: 'animals', pack: 'core', src: 'confirmed', name: 'Species', sub: 'confirmed here, at the image’s point', on: true },
@@ -114,7 +156,8 @@ const ask = p => doorsFetch(API + p).then(async r => {
 const lngLat = s => [s.lon, s.lat];
 /* a cells_ll row, [id, lat, lng, lat, lng, …], as the closed [lng, lat] ring deck.gl draws: a reorder, not a computation */
 const loop = row => { const r = []; for (let i = 1; i < row.length; i += 2) r.push([row[i + 1], row[i]]); r.push(r[0]); return r; };
-const fmtM = m => m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 1 : 2)} km` : `${Math.round(m)} m`;
+/* a whole kilometre reads as one (a stranger's distances are whole km from the cell's middle): 6 km, never 6.00 km */
+const fmtM = m => m >= 1000 ? `${+(m / 1000).toFixed(m >= 10000 ? 1 : 2)} km` : `${Math.round(m)} m`;
 const CELLS = new Map();
 const cellFacts = id => { if (!CELLS.has(id)) CELLS.set(id, ask(`geo/cell?id=${id}`)); return CELLS.get(id); };
 const cellAt = (lon, lat, r) => ask(`geo/cell?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&res=${r}`);
@@ -275,6 +318,48 @@ function energyRows() {
   l.src = pl(n.plants, 'plant');
   l.sub = `${pl(n.plants, 'plant')}, ${pl(n.substations, 'substation')} on this grid${km.length ? ` · nearest ${Math.min(...km).toFixed(1)} km` : ''}`;
 }
+/* after GET /supply: works and stated origins with a point are drawn; works a reader was not given points for are token-only */
+function supplyRows() {
+  const S = PM.supply, l = LAYERS.find(x => x.id === 'supply'), W = (S && S.works) || [], O = supplyMarks(S).origins, pts = W.some(w => w.lat != null);
+  l.empty = !pts && !O.length; l.locked = !!W.length && l.empty;
+  /* the settings' names are the keeper's; the report's table and a reader with no token say only what is missing */
+  l.rwhy = S ? 'not stated' : 'not yet';
+  l.why = DOORS_TOKEN() ? (S ? 'set SUPPLY_SOURCES on Set up' : 'add supply to PACKS_ENABLED') : S ? 'not stated' : 'not yet';
+  if (W.length) l.src = `${W.length} work${W.length === 1 ? '' : 's'}`;
+}
+/* what the layer draws from an answer: the works with a point, the stated origins with a point (a ring each), and the
+   line from `from` to the first source's origin when both are known. A mark with no point is left out, never guessed. */
+function supplyMarks(S, from) {
+  const src = ((S && S.sources) || []).filter(x => x && x.id), at = o => o && o.lat != null && o.lon != null;
+  const works = ((S && S.works) || []).filter(w => w.lat != null && w.lon != null);
+  const origins = src.filter(x => x.origin && x.origin.how === 'stated' && at(x.origin)).map(x => ({ name: `${x.name} (stated)`, kind: x.kind, lat: x.origin.lat, lon: x.origin.lon }));
+  const f = src[0] && at(src[0].origin) ? src[0].origin : null;
+  return { works, origins, line: from && f ? [from, [f.lon, f.lat]] : null };
+}
+/* what the layer draws. A sheet is handed on, so whoever prints it gets what a reader with no token is given: never a
+   point the keeper typed, no line, and on a house nothing at all; on a community node the mapped works and the mapped
+   origins, as marks. Off a sheet, the marks of the answer this screen was given. */
+function supplyDrawn(S, sheet, from) {
+  if (!sheet) return supplyMarks(S, from);
+  if (!(typeof notHouse === 'function' && notHouse((D.health || {}).kind))) return { works: [], origins: [], line: null };
+  const works = supplyMarks(S, null).works, has = o => works.some(w => w.lat === o.lat && w.lon === o.lon);
+  const mapped = ((S && S.sources) || []).filter(x => x && x.id && x.origin && x.origin.how === 'mapped' && x.origin.lat != null && x.origin.lon != null && !has(x.origin))
+    .map(x => ({ kind: x.kind, name: x.origin.name, lat: x.origin.lat, lon: x.origin.lon }));
+  return { works: [...works, ...mapped], origins: [], line: null };
+}
+/* the inspector's lines for a mark of the water supply */
+function waterFacts(w, row, hint) {
+  return `<span class="k">Water supply · ${esc(w.kind)}</span><b class="said">${esc(w.name || 'not named')}</b>` + (w.operator ? row('run by', `<span class="said">${esc(w.operator)}</span>`) : '')
+    + (w.km != null ? row(DOORS_TOKEN() ? 'from this node' : 'from the middle of the cell', `${w.km < 1 ? 'within a kilometre' : `${+(+w.km).toFixed(1)} km`}`) : '') + hint('OpenStreetMap, or as stated by the keeper of this node');
+}
+/* where the line starts: the middle of the node's res-8 cell, never the node's own point. A screen with no token is
+   given that middle as D.point; with the token the cell's ring is read; a sheet draws no line. */
+function supplyFrom() {
+  if (PM.sheet) return null;
+  if (!DOORS_TOKEN()) return D.point;
+  const r = D.ngeo && D.ngeo.c8 && D.ngeo.c8.ring; if (!r) return null;
+  const q = loop(r); q.pop(); return [d3.mean(q, x => x[0]), d3.mean(q, x => x[1])];
+}
 /* a cell's label: the MW of the plants in it, and the house's roof on its own cell when the admin token shows it */
 const cellMW = (c, h) => (c.mw == null ? 'MW not tagged' : `${+c.mw.toFixed(1)} MW`) + (c.home && h && h.roof_w != null ? ` · roof ${(h.roof_w / 1000).toFixed(1)} kW` : '');
 /* the credits each layer on the screen owes, the same words on the screen and burned into the PNG */
@@ -288,6 +373,8 @@ function creditList() {
   if (PM.on.wind && PM.wind) c.push('wind: Open-Meteo, CC BY 4.0');
   if ((PM.on.rivers || PM.on.basin) && PM.hydro) c.push('rivers and basins: HydroSHEDS via HydroATLAS, CC BY 4.0');
   if (PM.on.energy && PM.energy) c.push('power grid: © OpenStreetMap contributors, ODbL, via Overpass');
+  const W = PM.on.supply && PM.supply && supplyDrawn(PM.supply, PM.sheet, null);
+  if (W && (W.works.length || W.origins.length)) c.push('water supply: © OpenStreetMap contributors, ODbL, via Overpass');
   c.push('Natural Earth');
   return c.filter(Boolean);
 }
@@ -310,13 +397,13 @@ function layers() {
   /* the basins under the rivers: outlines, the one the node drains through drawn brighter */
   if (L.basin && PM.hydro && PM.hydro.basins) {
     out.push(new Dk.PathLayer({ id: 'basin', data: PM.hydro.basins.features.flatMap(f => f.geometry.coordinates.map(path => ({ path, f }))),
-      getPath: d => d.path, ...px, pickable: true, getColor: d => A([110, 190, 255], (d.f.properties.here ? 0.9 : 0.35) * a('basin')),
+      getPath: d => d.path, ...px, pickable: true, getColor: d => A(WATER, (d.f.properties.here ? 0.9 : 0.35) * a('basin')),
       getWidth: d => (d.f.properties.here ? 2 : 1) }));
   }
   /* the rivers: wider with each Strahler order, so the river you know by name reads before its tributaries */
   if (L.rivers && PM.hydro && PM.hydro.rivers) {
     out.push(new Dk.PathLayer({ id: 'rivers', data: PM.hydro.rivers.features, getPath: f => f.geometry.coordinates, ...px, pickable: true,
-      autoHighlight: true, highlightColor: [255, 255, 255, 120], getColor: A([110, 190, 255], 0.9 * a('rivers')),
+      autoHighlight: true, highlightColor: [255, 255, 255, 120], getColor: A(WATER, 0.9 * a('rivers')),
       getWidth: f => Math.min(1 + f.properties.ord_stra * 0.8, 6), capRounded: true, jointRounded: true }));
   }
   /* the grid: the seven cells' outlines and MW, then the substations and cable heads hollow, the plants filled when
@@ -332,6 +419,17 @@ function layers() {
     out.push(new Dk.TextLayer({ characterSet: 'auto', id: 'energy-l', data: P0, getPosition: lngLat, getText: s => s.name, getSize: 11, fontFamily: 'Figtree, sans-serif',
       getColor: A(p.ink, .8 * a('energy')), getTextAnchor: 'start', getPixelOffset: [12, 0], background: true, getBackgroundColor: A(p.halo, .85), backgroundPadding: [3, 1] }));
   }
+  /* the water supply: the works as marks, named from zoom 11, the stated origins as rings, and the line to the first */
+  if (L.supply && PM.supply) {
+    const M = supplyDrawn(PM.supply, SH, supplyFrom());
+    if (M.line) out.push(new Dk.PathLayer({ id: 'supply-line', data: [{ path: M.line }], getPath: d => d.path, ...px, getColor: A(WATER, .6 * a('supply')), getWidth: 1.5, extensions: [dashed], getDashArray: [4, 4] }));
+    out.push(new Dk.ScatterplotLayer({ id: 'supply', data: M.works, getPosition: lngLat, ...px, pickable: true, stroked: true, filled: true, getRadius: 5, getLineWidth: 1.4,
+      getLineColor: A(WATER, a('supply')), getFillColor: A(WATER, .55 * a('supply')) }));
+    out.push(new Dk.ScatterplotLayer({ id: 'supply-origin', data: M.origins, getPosition: lngLat, ...px, pickable: true, stroked: true, filled: false, getRadius: 9, getLineWidth: 2,
+      getLineColor: A(WATER, a('supply')) }));
+    out.push(new Dk.TextLayer({ characterSet: 'auto', id: 'supply-l', data: [...M.origins, ...(z >= 11 ? M.works.filter(w => w.name) : [])], getPosition: lngLat, getText: w => w.name, getSize: 11,
+      fontFamily: 'Figtree, sans-serif', getColor: A(p.ink, .8 * a('supply')), getTextAnchor: 'start', getPixelOffset: [12, 0], background: true, getBackgroundColor: A(p.halo, .85), backgroundPadding: [3, 1] }));
+  }
   if (L.rings && RINGS && !SH) {
     out.push(new Dk.PathLayer({ id: 'rings', data: RINGS, getPath: d => d.path, ...px,
       getColor: A(p.ink, .45 * a('rings')), getWidth: 1, extensions: [dashed], getDashArray: [4, 4] }));
@@ -341,6 +439,16 @@ function layers() {
   if (L.radio && RADIO) {
     out.push(new Dk.PathLayer({ id: 'radio', data: [RADIO], getPath: d => d.path, ...px, pickable: true,
       getColor: A(p.ink, .7 * a('radio')), getWidth: 1.5, extensions: [dashed], getDashArray: [1, 4], _kind: 'radio' }));
+  }
+  /* a community node's territory (territoryCells), under the grid and the seven: one look per value */
+  const T = !SH && L.mine && territoryCells(PM.wall, outside(D.sensors), D.stats15);
+  if (T) {
+    const F = { own: A(p.cells, .55), child: A(p.ink, .4), read: A(p.cells, .2) }, K = v => T.cells.get(v.id);
+    out.push(new Dk.PolygonLayer({ id: 'territory', data: T.fine, getPolygon: d => d.ring, ...px, filled: true, stroked: true,
+      getFillColor: d => (F[K(d)] || [0, 0, 0, 0]).map((x, i) => i < 3 ? x : Math.round(x * a('mine'))),
+      getLineColor: d => K(d) === 'unread' ? A(p.mute, .35 * a('mine')) : K(d) === 'read' || K(d) === 'own' ? A(p.cells, .8 * a('mine')) : A(p.ink, .8 * a('mine')),
+      getLineWidth: d => K(d) === 'station' || K(d) === 'mesh' ? 1.5 : 1, extensions: [dashed], getDashArray: d => K(d) === 'mesh' ? [3, 3] : [0, 0],
+      updateTriggers: { getFillColor: [PM.alpha.mine, T.cells], getLineColor: [PM.alpha.mine, T.cells], getLineWidth: T.cells, getDashArray: T.cells } }));
   }
   if (L.grid && G) {
     const cells = G.cells.filter(c => c.id !== G.node || fine);
@@ -471,13 +579,25 @@ function marks() {
   if (on('species') && PM.caps) speciesMarks().forEach(x => out.push({ pick: { kind: 'image', c: x.c }, name: x.t, ll: [x.c.at[1], x.c.at[0]], sw: 'pt-sp', key: 'c' + x.c.id, dy: -13 }));
   return out;
 }
+/* the territory in words, under the screen: the count and the legend. What stands outside the seven res-7 cells is not
+   listed (Tomas, 29 Nov): the map's own marks and Data › Sensors name it */
+const TERR_SAY = { own: 'this node', child: 'a home that sends', station: 'a public station', mesh: 'a radio on the mesh', read: 'its own sensor, heard in 24 h', unread: 'not read yet' };
+function terrBlock() {
+  const el = $('#pterr'); if (!el) return;
+  const T = territoryCells(PM.wall, outside(D.sensors), D.stats15);
+  el.hidden = !T; if (!T) return;
+  const v = [...T.cells.values()], n = k => v.filter(x => x === k).length;
+  el.innerHTML = `<p class="tl">The territory: ${v.length} cells, ${v.length - n('unread')} read</p><div class="tleg">`
+    + TERR_RANK.map(k => `<span><i class="tc ${k}" aria-hidden="true"></i>${TERR_SAY[k]} <b>${n(k)}</b></span>`).join('') + '</div>';
+}
 function margin() {
+  terrBlock();
   const el = $('#pmargin'); if (!el) return;
   const tok = !!DOORS_TOKEN(), map = PM.map, box = map && map.getContainer(), W = box ? box.clientWidth : 0, H = box ? box.clientHeight : 0;
   const all = marks().map(m => { const q = map ? map.project(m.ll) : null; return { ...m, x: q ? q.x : null, y: q ? q.y + (m.dy || 0) : null }; });
   const inView = m => m.x == null || (m.x >= 0 && m.x <= W && m.y >= 0 && m.y <= H);
   /* without the token the house's own stations stand at its published cell centre: their names and places are the household's */
-  let rows = all.filter(m => inView(m) && !(m.own && !tok));
+  let rows = oneEach(all.filter(m => inView(m) && !(m.own && !tok)), m => m.house || m.held ? null : m.m ?? DIST.get(m.key));
   const hy = all[0].y;
   if (!tok) rows.push({ held: 'This house’s stations', y: hy }, ...(PM.caps ? [] : [{ held: 'Images and species', y: hy }]));
   measureFrom(rows.filter(m => !m.house && !m.pub && !m.held));
@@ -494,7 +614,7 @@ function margin() {
   document.querySelectorAll('#pmargin button.mr').forEach(b => b.onclick = () => {
     const m = rows[+b.dataset.i]; PM.pick = m.pick || null; if (PM.map) popup(PM.pick); facts();
   });
-  edges(all, inView, W, H);
+  edges(oneEach(all, m => m.m ?? DIST.get(m.key)), inView, W, H);
 }
 /* while a shape is drawn and the map zooms or pans without the mouse moving (a wheel, a pinch, the + and − keys), the
    leg to the pointer keeps its end under the pointer, not at the map point it was over before */
@@ -512,7 +632,7 @@ function edges(all, inView, W, H) {
   if (!ed || !map) { if (ed) ed.innerHTML = ''; return; }
   if (!all) {
     const box = map.getContainer(); W = box.clientWidth; H = box.clientHeight;
-    all = marks().filter(m => m.pub).map(m => { const q = map.project(m.ll); return { ...m, x: q.x, y: q.y }; });
+    all = oneEach(marks().filter(m => m.pub), m => m.m ?? null).map(m => { const q = map.project(m.ll); return { ...m, x: q.x, y: q.y }; });
     inView = m => m.x >= 0 && m.x <= W && m.y >= 0 && m.y <= H;
   }
   const cx = W / 2, cy = H / 2, I = 26, IL = I, IR = 72;
@@ -549,7 +669,7 @@ function about(l) {
 const placeCake = () => cakeSections(LAYERS, PM.on).map(s => ({ name: s.name, rows: s.rows.map(({ id }) => {
   const l = BY[id], gap = l.empty || l.part;
   return { name: l.name, src: l.locked ? 'token-only' : l.src, held: l.soon ? 'not yet' : l.locked ? 'withheld' : l.part ? 'held in part' : l.empty ? 'not yet' : 'held',
-    fill: !l.soon && !l.locked && gap && l.why || null, none: !l.soon && !l.locked && gap && !l.why && l.none || null };
+    fill: !l.soon && !l.locked && gap && (l.rwhy || l.why) || null, none: !l.soon && !l.locked && gap && !l.why && l.none || null };
 }) }));
 function panel() {
   const spd = document.getElementById && document.getElementById('spd');
@@ -733,7 +853,8 @@ function screenImage() {
 const NOMAP = 'The map of the house stays on this house’s own screens, because where it stands is the household’s. Unlock this screen in Set up › This screen to print it.';
 async function placeSheet(paper) {
   const date = doorsLocal(new Date().toISOString(), D.tz).slice(0, 10);
-  if (!DOORS_TOKEN()) return { none: NOMAP, date };
+  /* a house keeps its map to its own screens; a community node's map is the one its public page already draws */
+  if (!DOORS_TOKEN() && !(typeof notHouse === 'function' && notHouse((D.health || {}).kind))) return { none: NOMAP, date };
   if (!PM.map) return { none: 'This browser gave the map no WebGL, so there is no picture of it to print.', date };
   /* loaded() is false while tiles are still coming, not only before the first load, and 'load' fires once: arriving from
      Place itself (Download, the Tools row, Ask) waited on it for ever. Idle comes after either, and the wait is bounded. */
@@ -748,7 +869,7 @@ async function placeSheet(paper) {
     redraw();
     await new Promise(r => { PM.map.once('idle', r); PM.map.triggerRepaint(); setTimeout(r, 8000); });
     const cv = PM.map.getCanvas(), z = PM.map.getZoom(), mpp = mPerPx(z);
-    return { img: cv.toDataURL('image/png'), w: cv.clientWidth, h: cv.clientHeight, mpp, bar: barLen(mpp), dark: !paper, res: PM.res, date,
+    return { home: !!ring, img: cv.toDataURL('image/png'), w: cv.clientWidth, h: cv.clientHeight, mpp, bar: barLen(mpp), dark: !paper, res: PM.res, date,
       rung: (SCALES.find(([r]) => r === PM.res) || [])[1] || null, credits: creditList(), legend: sheetLegend(LAYERS, { ...PM.on, rings: false, wind: false }, z),
       maps: onScreen().map(m => ({ name: m.name, colours: [...new Set((MARKS[m.id] || []).map(k => k.colour))].map(n => (PM.palette || {})[n]).filter(Boolean) })) };
   } finally {
@@ -1012,7 +1133,7 @@ const pickOf = h => {
   const o = h && h.object, id = h && h.layer && h.layer.id;
   return !o ? null : (id === 'own' || id === 'public') ? { kind: 'station', s: o } : id === 'models' ? { kind: 'model', ss: o.ss, p: o.p }
     : id === 'labs' ? { kind: 'lab', s: o } : id === 'images' ? { kind: 'image', c: o } : id === 'species' ? { kind: 'image', c: o.c }
-    : id === 'rivers' ? { kind: 'river', p: o.properties } : id === 'basin' ? { kind: 'basin', p: o.f.properties }
+    : (id === 'supply' || id === 'supply-origin') ? { kind: 'water', w: o} : id === 'rivers' ? { kind: 'river', p: o.properties } : id === 'basin' ? { kind: 'basin', p: o.f.properties }
     : (id === 'grid' || id === 'grid-dot' || id === 'mine' || id === 'radio') ? { kind: 'cell', id: o.id } : id === 'seven' ? { kind: 'cell', id: o.cell } : null;
 };
 function select(id) {
@@ -1323,6 +1444,8 @@ async function facts() {
         + row('in the seven cells', c.outside ? 'no · outside' : 'yes');
       put(head);
       put(head + row('from this node', fmtM(await fromNode(c.at[1], c.at[0]))) + hint('kept on this node, cleaned of EXIF and GPS'));
+    } else if (o && o.kind === 'water') {
+      put(waterFacts(o.w, row, hint));
     } else if (o && o.kind === 'river') {
       const p = o.p;
       put(`<span class="k">River · order ${p.ord_stra}</span><b>${fmt(p.dis_av_cms, p.dis_av_cms < 1 ? 2 : 1)} m³/s on average</b>`
@@ -1514,7 +1637,7 @@ const imgBlob = id => doorsFetch(`/captures/${id}/file`).then(r => (r.ok ? r.blo
 let POP = null;
 function popup(o) {
   if (POP) { POP.remove(); POP = null; }
-  if (!o || o.kind === 'cell' || o.kind === 'river' || o.kind === 'basin') return;   // a line or an outline: the inspector says it
+  if (!o || o.kind === 'cell' || o.kind === 'river' || o.kind === 'basin' || o.kind === 'water') return;   // a line or an outline: the inspector says it
   let at, h;
   if (o.kind === 'station') {
     const s = o.s, v = lastRaw(s.sensor_id, 'pm25');
@@ -1586,14 +1709,16 @@ async function placeMap() {
   [PM.caps, PM.species] = await Promise.all([ask('captures?limit=500').catch(() => null), ask('species').catch(() => null)]); imageRows();
   PM.hydro = await ask('hydro').catch(() => null); hydroRows();
   await loadCells();
+  if (typeof notHouse === 'function' && notHouse((D.health || {}).kind)) PM.wall = await ask('wall').catch(() => null);   /* the territory: territoryCells */
   PM.energy = await ask('energy').catch(() => null); energyRows();
+  PM.supply = await ask('supply').catch(() => null); supplyRows();
   const nodePlan = await ask('place/geojson').then(g => (g.features || []).length ? g : null).catch(() => null);
   PM.land = { type: 'FeatureCollection', features: [] }; PM.plan = nodePlan;
   if (!nodePlan && !PM.ground.vector && PM.meta) LAYERS.find(l => l.id === 'street').sub = 'the node sent no plan and holds no street map: planetai run place basemap';
   const el = $('#map'); el.innerHTML = '';
   panel();   /* the list first: the map takes its height, so it must be at its height before the map is centred */
   let map;
-  try { map = PM.map = new maplibregl.Map({ container: el, style: style(), center: D.point, zoom: 13.6, minZoom: 5, maxZoom: 18.5,
+  try { map = PM.map = new maplibregl.Map({ container: el, style: style(), center: D.point, zoom: PM.wall ? 12.4 : 13.6, minZoom: 5, maxZoom: 18.5,
     dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0, attributionControl: false, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true },
     /* the one guard that keeps the promise: nothing but this page's own origin is ever asked for a tile */
     transformRequest: url => (url.startsWith(location.origin + '/ground/') ? { url, headers: DOORS_AUTH() }
@@ -1667,6 +1792,16 @@ async function placeMap() {
 }
 window.placeMap = placeMap; window.placeLayer = setLayer; window.placeSheet = placeSheet; window.placeCake = placeCake; window.placeNoMap = NOMAP; window.__PM = PM;   // __PM for the rig
 /* the figures' Rivers row: both hydro rows on, and out to District scale, where the nearest river is in view */
+/* the figures' Water supply row: the layer on, and the map out to where the first source's origin is in frame when the
+   answer carries its point, else the first work with one, else the cell */
+window.placeSupply = () => {
+  setLayer('supply', true); if (!PM.map) return;
+  const s = ((PM.supply && PM.supply.sources) || []).find(x => x && x.id), o = s && s.origin;
+  const at = o && o.lat != null && o.lon != null ? o : supplyMarks(PM.supply, null).works[0];
+  if (!at) { fly(8); return; }
+  const f = supplyFrom() || D.point, b = [[Math.min(f[0], at.lon), Math.min(f[1], at.lat)], [Math.max(f[0], at.lon), Math.max(f[1], at.lat)]];
+  PM.map.fitBounds(b, { padding: 60, maxZoom: 13, duration: CLOCK.reduced() ? 0 : 700 });
+};
 window.placeRivers = () => { setLayer('rivers', true); setLayer('basin', true); if (PM.map) fly(6); };
 /* the Images panel added one: ask again, so its kind's row and its square appear */
 window.placeImagesChanged = async () => { if (!PM.map && !PM.flat) return; [PM.caps, PM.species] = await Promise.all([ask('captures?limit=500').catch(() => null), ask('species').catch(() => null)]); imageRows(); panel(); redraw(); };
@@ -1683,3 +1818,4 @@ window.groundBase = async theme => {
 window.groundRequest = url => (url.startsWith(location.origin + '/ground/') ? { url, headers: DOORS_AUTH() }
   : url.startsWith(location.origin) || url.startsWith('blob:') ? { url } : { url: 'data:,' });
 })();
+if (typeof module !== 'undefined') module.exports = { territoryCells, oneEach };

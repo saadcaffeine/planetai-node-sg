@@ -32,13 +32,15 @@ mkdir -p /tmp/stub && printf 'class Client: pass\n' > /tmp/stub/httpx.py
 #   test_replay           the whole suite is a replay of both alert engines, and needs duckdb
 #   test_captures         needs app/requirements.txt installed (Pillow, python-multipart and friends)
 #   test_private          the predicate's replay needs duckdb
+#   test_feed_rules       the three feed-only rules' replay needs duckdb
+#   test_cut              the whole suite is a replay of the one-time cut, and needs duckdb
 # test_earth deliberately fails rather than skips when numpy is missing (see its own header): a pack that
 # ships because a suite printed "skipped" is the failure it is guarding against. Do not add it here.
 # test_radio, test_radio_gateway: the meshtastic package (and mosquitto, for the gateway) live on the host that
 # provisions radios, not on every machine that runs the suite. Without them the whole suite skips.
-# test_rho_pg, test_views_pg, test_maps_pg: on a real Postgres, at RHO_PG_URL; CI's lint job runs them in its schema step, so here
+# test_rho_pg, test_views_pg, test_maps_pg, test_grafana (the weekly report's counting), test_predict_pg, test_calibrate_pg, test_cut_pg: on a real Postgres, at RHO_PG_URL; CI's lint job runs them in its schema step, so here
 # they skip.
-EXPECTED_SKIPS=" test_rho_pg test_views_pg test_maps_pg test_ground test_nearby test_season test_measures test_shipped test_custody test_issues_geometry test_kinded_rules test_replay test_captures test_private test_radio test_radio_gateway "
+EXPECTED_SKIPS=" test_cut test_cut_pg test_rho_pg test_views_pg test_maps_pg test_grafana test_predict_pg test_calibrate_pg test_ground test_nearby test_season test_measures test_shipped test_custody test_issues_geometry test_kinded_rules test_replay test_captures test_private test_feed_rules test_radio test_radio_gateway "
 
 pass=0; fail=0; skips=0; undeclared=0
 failed_names=""; skip_lines=""
@@ -100,8 +102,14 @@ test_geocode|bash tests/test_geocode.sh
 test_lan_ip|bash tests/test_lan_ip.sh
 test_test_alert|bash tests/test_test_alert.sh
 test_packs_add|bash tests/test_packs_add.sh
+test_cli_models|bash tests/test_cli_models.sh
 test_pack_install|PYTHONPATH=app python3 tests/test_pack_install.py
 test_update_guard|bash tests/test_update_guard.sh
+test_update_radio|bash tests/test_update_radio.sh
+test_mesh_packets|bash tests/test_mesh_packets.sh
+test_presence_unheard|bash tests/test_presence_unheard.sh
+test_reticulum_hub|bash tests/test_reticulum_hub.sh
+test_presence_hub|python3 tests/test_presence_hub.py
 test_sweep|python3 tests/test_sweep.py
 test_sources|PACKS_DIR=packs PYTHONPATH=/tmp/stub:app python3 tests/test_sources.py
 test_nearby|PYTHONPATH=/tmp/stub:app python3 tests/test_nearby.py
@@ -110,12 +118,14 @@ test_measures|PYTHONPATH=tests python3 tests/test_measures.py
 test_forecast|PYTHONPATH=/tmp/stub:app python3 tests/test_forecast.py
 test_forecast_territory|PYTHONPATH=app python3 tests/test_forecast_territory.py
 test_forecast_days|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_forecast_days.py
+test_models_server|python3 tests/test_models_server.py
 test_index_pack|PYTHONPATH=/tmp/stub:app python3 tests/test_index_pack.py
 test_store|PYTHONPATH=app python3 tests/test_store.py
 test_meshtastic|PYTHONPATH=/tmp/stub:app python3 tests/test_meshtastic.py
 test_radio|PYTHONPATH=/tmp/stub:app:tools python3 tests/test_radio.py
 test_radio_gateway|bash tests/test_radio_gateway.sh
 test_radio_cli|bash tests/test_radio_cli.sh
+test_role_cli|bash tests/test_role_cli.sh
 test_sc_direct|PYTHONPATH=/tmp/stub:app python3 tests/test_sc_direct.py
 test_logic|PYTHONPATH=/tmp/stub:app python3 tests/test_logic.py
 test_packs|PYTHONPATH=/tmp/stub:app python3 tests/test_packs.py
@@ -147,6 +157,7 @@ test_place_report|python3 tests/test_place_report.py
 test_reading|PYTHONPATH=app python3 tests/test_reading.py
 test_place_yearly|PYTHONPATH=app python3 tests/test_place_yearly.py
 test_doors_energy|python3 tests/test_doors_energy.py
+test_doors_supply|python3 tests/test_doors_supply.py
 test_mobile_sections|PYTHONPATH=app python3 tests/test_mobile_sections.py
 test_requires|PYTHONPATH=app python3 tests/test_requires.py
 test_issues_geometry|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_issues_geometry.py
@@ -162,13 +173,14 @@ test_surface_heat|PYTHONPATH=/tmp/stub:app python3 tests/test_surface_heat.py
 test_terrain|PYTHONPATH=/tmp/stub:app python3 tests/test_terrain.py
 test_energy|PACKS_DIR=packs PYTHONPATH=/tmp/stub:app python3 tests/test_energy.py
 test_hydro|PYTHONPATH=/tmp/stub:app python3 tests/test_hydro.py
+test_supply|PYTHONPATH=/tmp/stub:app python3 tests/test_supply.py
 test_cells|PYTHONPATH=app python3 tests/test_cells.py
 test_area|PYTHONPATH=app python3 tests/test_area.py
 test_area_hooks|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_area_hooks.py
 test_custody|PYTHONPATH=app python3 tests/test_custody.py
 test_registry|python3 tests/test_registry.py
 test_make|PYTHONPATH=app python3 tests/test_make.py
-test_fire|python3 tests/test_fire.py
+test_fire|PYTHONPATH=app python3 tests/test_fire.py
 test_check_theme|python3 tests/test_check_theme.py
 test_wire|PYTHONPATH=app python3 tests/test_wire.py
 test_events|PYTHONPATH=app python3 tests/test_events.py
@@ -179,6 +191,7 @@ test_maps_pg|PYTHONPATH=app PACKS_DIR=packs python3 tests/test_maps_pg.py
 test_maps|PYTHONPATH=app python3 tests/test_maps.py
 test_actions|PYTHONPATH=app python3 tests/test_actions.py
 test_agent_buttons|PYTHONPATH=app python3 tests/test_agent_buttons.py
+test_bot_subscribers|PYTHONPATH=app python3 tests/test_bot_subscribers.py
 test_nodes_registry|PYTHONPATH=app python3 tests/test_nodes_registry.py
 test_identity|PYTHONPATH=app python3 tests/test_identity.py
 test_captures|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_captures.py
@@ -204,10 +217,27 @@ test_bali_air_dispatch|PACKS_DIR=packs PYTHONPATH=/tmp/stub:app python3 tests/te
 test_bad_island|PACKS_DIR=packs PYTHONPATH=/tmp/stub:app python3 tests/test_bad_island.py
 test_home_assistant|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_home_assistant.py
 test_smartcitizen|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_smartcitizen.py
+test_sc_two_particle|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_sc_two_particle.py
 test_lan_air|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_lan_air.py
 test_pack_routes|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_pack_routes.py
 test_wall|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_wall.py
+test_placewords|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_placewords.py
+test_roles|PYTHONPATH=app python3 tests/test_roles.py
+test_feeds|PYTHONPATH=app python3 tests/test_feeds.py
+test_feed_rules|PYTHONPATH=app python3 tests/test_feed_rules.py
+test_calibrate_core|PYTHONPATH=app python3 tests/test_calibrate_core.py
+test_calibrate_routes|PACKS_DIR=packs PYTHONPATH=app python3 tests/test_calibrate_routes.py
+test_calibrate_pg|PYTHONPATH=app PACKS_DIR=packs python3 tests/test_calibrate_pg.py
+test_calibrate_part|PYTHONPATH=app python3 tests/test_calibrate_part.py
 test_grafana|python3 tests/test_grafana.py
+test_predict_core|PYTHONPATH=app python3 tests/test_predict_core.py
+test_predict_pack|PYTHONPATH=/tmp/stub:app python3 tests/test_predict_pack.py
+test_predict_routes|PYTHONPATH=/tmp/stub:app python3 tests/test_predict_routes.py
+test_predict_part|PYTHONPATH=app python3 tests/test_predict_part.py
+test_predict_pg|PYTHONPATH=app PACKS_DIR=packs python3 tests/test_predict_pg.py
+test_weekly|python3 tests/test_weekly.py
+test_cut|PYTHONPATH=app python3 tests/test_cut.py
+test_cut_pg|PYTHONPATH=app PACKS_DIR=packs python3 tests/test_cut_pg.py
 SUITES
 
 total=$((pass + fail))
@@ -216,12 +246,12 @@ printf '  %d suites: %d passed, %d failed, %d check(s) skipped\n' "$total" "$pas
 [ -n "$skip_lines" ] && printf '%s' "$skip_lines"
 [ -n "$failed_names" ] && printf '  failed:%s\n' "$failed_names"
 
-# One hundred and twenty-two is the number of suites in the list above (test_place_yearly joined 18 Nov 2026; test_doors_wallmap joined 18 Nov 2026; test_wall joined 18 Nov 2026; test_bad_island joined 18 Nov 2026; test_reading joined 17 Nov 2026; test_place_report joined 16 Nov 2026; test_area_hooks joined 15 Nov 2026; test_area joined 15 Nov 2026; test_cells joined 10 Nov 2026; test_doors_energy joined 10 Nov 2026; test_energy joined 10 Nov 2026; test_hydro joined 8 Nov 2026; test_index_pack joined 6 Nov 2026; test_doors_draw joined 4 Nov 2026; test_maps and test_maps_pg joined 4 Nov 2026; test_doors_next joined 3 Nov 2026; test_forecast_days joined 3 Nov 2026; test_forecast_territory joined 3 Nov 2026; test_store joined 3 Nov 2026; test_action_choice and test_notify_keyboard joined 3 Nov 2026; test_doors_asks joined 3 Nov 2026; test_rule_buttons joined 3 Nov 2026; test_pack_buttons joined 3 Nov 2026; test_rule_act_placeholder joined 2 Nov 2026; test_mobile_sections joined 1 Nov 2026; test_peers_persist left with the Reticulum bridge, and
+# One hundred and fifty is the number of suites in the list above (test_presence_unheard joined 28 Nov 2026; test_supply and test_doors_supply joined 28 Nov 2026; test_cut and test_cut_pg joined 28 Nov 2026; test_feed_rules joined 27 Nov 2026; test_feeds joined 27 Nov 2026; test_role_cli joined 26 Nov 2026; test_roles joined 26 Nov 2026; test_sc_two_particle joined 26 Nov 2026; test_placewords joined 25 Nov 2026; test_reticulum_hub and test_presence_hub joined 25 Nov 2026; test_mesh_packets joined 24 Nov 2026; test_update_radio joined 24 Nov 2026; test_calibrate_part joined 22 Nov 2026; test_calibrate_routes and test_calibrate_pg joined 22 Nov 2026; test_calibrate_core joined 22 Nov 2026; test_weekly joined 23 Nov 2026; test_predict_pg joined 21 Nov 2026; test_predict_part and test_predict_routes joined 21 Nov 2026; test_predict_pack joined 21 Nov 2026; test_models_server joined 21 Nov 2026; test_predict_core joined 21 Nov 2026; test_place_yearly joined 18 Nov 2026; test_doors_wallmap joined 18 Nov 2026; test_wall joined 18 Nov 2026; test_bad_island joined 18 Nov 2026; test_reading joined 17 Nov 2026; test_place_report joined 16 Nov 2026; test_area_hooks joined 15 Nov 2026; test_area joined 15 Nov 2026; test_cells joined 10 Nov 2026; test_doors_energy joined 10 Nov 2026; test_energy joined 10 Nov 2026; test_hydro joined 8 Nov 2026; test_index_pack joined 6 Nov 2026; test_doors_draw joined 4 Nov 2026; test_maps and test_maps_pg joined 4 Nov 2026; test_doors_next joined 3 Nov 2026; test_forecast_days joined 3 Nov 2026; test_forecast_territory joined 3 Nov 2026; test_store joined 3 Nov 2026; test_action_choice and test_notify_keyboard joined 3 Nov 2026; test_doors_asks joined 3 Nov 2026; test_rule_buttons joined 3 Nov 2026; test_pack_buttons joined 3 Nov 2026; test_rule_act_placeholder joined 2 Nov 2026; test_mobile_sections joined 1 Nov 2026; test_peers_persist left with the Reticulum bridge, and
 # test_terrain joined, 23 Oct 2026; test_views_pg and test_grafana joined 24 Oct). If the list and this number disagree, one of them
 # is a typo, and a runner that quietly runs twenty-five of twenty-six is the bug it was written to end.
 # (The word and the number had drifted apart by two bumps when packs/make added the forty-fourth.)
-if [ "$total" -ne 122 ]; then
-  printf '  \033[31mx\033[0m ran %d suites, expected 122 — the list in this file lost or gained a line\n' "$total"
+if [ "$total" -ne 150 ]; then
+  printf '  \033[31mx\033[0m ran %d suites, expected 150 — the list in this file lost or gained a line\n' "$total"
   exit 1
 fi
 [ "$fail" -gt 0 ] && exit 1

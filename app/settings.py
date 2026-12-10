@@ -37,13 +37,14 @@ TTL = 20
 # `system`.
 RUNTIME = {
     # basics — what this place is, what it watches, and how its page opens. What matters here is decided by the people who live here.
+    "PLACE_NAME":         ("basics", "What people call this place", False, False,
+                           "The name a subscriber sees on the community bot's card and at the top of the weekly message, for example Ungasan. Empty uses the node's name."),
     "NODE_ISSUES":        ("basics", "What this place watches, in order", False, False,
                            "The issues this node reports, most important first: air, heat, land, coast, water, energy. The first "
                            "one is where the page starts, and the one with something to say takes the top of it. A "
                            "name nothing declares is ignored with a line in the log; blank means every issue there "
                            "is, in the packs' own order. Your preset guessed for this place \u2014 change it: what "
                            "matters here is decided by the people who live here, not by which pack was written first."),
-    "NODE_KIND":          ("basics", "Kind", False, False, "home | business | community | district."),
     "ALERT_LOCALE":       ("basics", "Alert language", False, False, "en, id or es. The alert rules, the reports, the test alert and the bot's own replies; the dashboard and the terminal stay in English. Anything else falls back to English."),
     "UI_MODE":            ("basics", "How much of the page is shown", False, False,
                            "simple = one sentence per stage, written by this node, and nothing else: for a phone, "
@@ -82,6 +83,9 @@ RUNTIME = {
     "ALERT_MAX_PER_DAY":  ("alerts", "Most messages a day", False, False,
                            "With the event engine: pushes a day outside danger, default 4. Beyond it an event "
                            "is still recorded and waits for the next report. Danger is never held."),
+    "RAIN_HEAVY_MM":      ("alerts", "Heavy rain, mm in 24 h", False, False,
+                           "A community node's rain feed says heavy rain when the forecast for the next 24 hours "
+                           "reaches this. 50 mm is BMKG's heavy rain (hujan lebat); check it for your place."),
     "HOME_HAS":           ("alerts", "What this home has", False, False,
                            "Comma-separated: purifier, ac, fan, windows (windows that open). The event engine "
                            "only suggests what is here to use."),
@@ -138,6 +142,8 @@ RUNTIME = {
     "ACT_TOKEN":          ("keys", "Token for closing a loop", True, False,
                            "Lets someone in the house record that they acted on an alert (POST /actions) without holding the admin token: it cannot read a secret or change a setting. `planetai ui` prints it."),
     # sharing — sharing and network: who may read this node, and everything it sends or announces beyond this machine.
+    "PUBLIC_URL":         ("sharing", "This node's public address", False, False,
+                           "The address people outside your network use to open this node's report and Wall, for example its Tailscale Funnel link. The community bot's weekly message ends with it. Empty leaves the link out."),
     "SHARE_LEVEL":        ("sharing", "What a reader without a token may see", False, False,
                            "off (default) = the dashboard shell, /health with the position rounded, the daily export and the layout, and nothing else. "
                            "open = the whole read API to anyone on your network, so a wall screen or a phone works with no token; writes still need one. "
@@ -179,6 +185,7 @@ RUNTIME = {
                            "device keeps its page there and the campaign dashboards keep reading it. Blank = nothing is "
                            "forwarded. A token is a credential: it is masked here and never appears in a sensor id."),
     "PARENT_API_URL":     ("sharing", "Parent node", False, False, "http://<district>:8080 — hourly means go here. Empty = none."),
+    "PARENT_INDOOR":      ("sharing", "Send the rooms to the parent", False, False, "on sends the hourly means of the rooms and the alerts they raise too. off (default) = outdoor sensors only."),
     # system — tuning numbers, and the layout Arrange mode writes. Not "advanced": that is a page mode, and the header has its switch.
     "STATIONS_SHOWN":     ("system", "Other people's stations listed", False, False,
                            "How many of the neighbourhood's stations the dashboard lists, nearest first. Default 3; "
@@ -195,20 +202,38 @@ RUNTIME = {
 # What an anonymous reader on the LAN may see the value of. Everything else shows as "•••• set" until the admin token is
 # presented (the dashboard's Set up view sends it once unlocked). Chat ids, sensor hosts, account names and remote URLs
 # are not secrets, but they are the household's, and GET /settings answers anyone on the WiFi (found 6 Sep 2026).
+# NODE_KIND is not here: it is a bootstrap key, and bootstrap rows show their value without this list (Set up reads
+# the role from /health anyway).
 PUBLIC = {"REPORT_EVERY", "REPORT_ANCHOR", "REPORT_DEPTH", "LEARN_PUSH", "ALERT_LEVEL", "QUIET_HOURS", "QUIET_FROM", "QUIET_TO", "ALERT_LOCALE",
           "MESH_ALERTS", "HA_DISCOVERY", "PACKS_ENABLED", "PACKS_ALLOW_CODE", "OPENMETEO_ENABLED",
-          "SENSOR_INDOOR", "COAST_MAX_KM", "AGENT_PREFER", "AGENT_REMOTE_MODEL", "AGENT_ONLINE_MODEL", "EYES_MODEL", "UI_LAYOUT", "UI_MODE", "UI_ASK", "UI_GROUND", "MAP_TILES", "UPDATE_CHECK", "SPECIES_MATCH", "STATIONS_SHOWN", "NODE_KIND", "SHARE_LEVEL", "NODE_ISSUES",
+          "SENSOR_INDOOR", "COAST_MAX_KM", "AGENT_PREFER", "AGENT_REMOTE_MODEL", "AGENT_ONLINE_MODEL", "EYES_MODEL", "UI_LAYOUT", "UI_MODE", "UI_ASK", "UI_GROUND", "MAP_TILES", "UPDATE_CHECK", "SPECIES_MATCH", "STATIONS_SHOWN", "SHARE_LEVEL", "NODE_ISSUES",
           "RETICULUM_PRESENCE", "RETICULUM_PRESENCE_RES"}
 # Which Set up tab shows each bootstrap key, read-only. The place itself is Basics; the machinery is System.
-BOOTSTRAP_GROUP = {k: "basics" for k in ("NODE_NAME", "NODE_CITY", "NODE_LAT", "NODE_LON", "NODE_TZ", "NODE_SCALE")}
+BOOTSTRAP_GROUP = {k: "basics" for k in ("NODE_NAME", "NODE_CITY", "NODE_LAT", "NODE_LON", "NODE_TZ", "NODE_SCALE", "NODE_KIND")}
+BOOTSTRAP_GROUP["PREDICT_MODEL"] = "model"
+# Keys get() answers from the environment only, never from a stored row (the container reading .env is the other reader).
+ENV_ONLY = {"PREDICT_MODEL"}
+# A sentence under a read-only row, for the few that need one. PREDICT_MODEL is .env's alone: the models container can
+# only ever follow .env, so a value saved in Set up would be one the container never loads.
+BOOTSTRAP_HELP = {
+    # {Role} and {other} are filled with the node's current role and the one a change would move it to.
+    "NODE_KIND": "{Role} node. Set when it was installed. To change it, run `planetai role {other}` on the node's machine; "
+                 "the node restarts.\nA change moves what the doors show (the Workbench, the network view, Home), who the "
+                 "bot answers (subscribers and their feeds, or the household), what the report says and to whom, how much "
+                 "it shares by default, and which packs it suggests. Readings, settings and alerts stay as they are.",
+    "PREDICT_MODEL": "A time-series model that forecasts this node's own readings (Data \u203a Models and satellite). "
+                     "amazon/chronos-2 is 456 MB, amazon/chronos-bolt-tiny 33 MB. Nothing is downloaded until you run "
+                     "`planetai models pull <name>` on this machine.",
+}
 
 BOOTSTRAP = {
     "NODE_NAME": "Name", "NODE_CITY": "City key", "NODE_LAT": "Latitude", "NODE_LON": "Longitude", "NODE_TZ": "Time zone",
-    "NODE_SCALE": "Scale", "APP_PORT": "Port", "COMPOSE_PROFILES": "Extra containers", "MQTT_HOST": "Broker",
+    "NODE_KIND": "Kind", "NODE_SCALE": "Scale", "APP_PORT": "Port", "COMPOSE_PROFILES": "Extra containers", "MQTT_HOST": "Broker",
     "BACKUP_DIR": "Backups", "BACKUP_REMOTE": "Off-machine copy", "BACKUP_KEEP": "Days of backups kept", "DATA_DIR": "Database location", "CAPTURES_DIR": "Pictures folder", "EXPORT_ENABLED": "Daily export", "IPFS_PUBLISH": "IPFS", "POLL_SECONDS": "Poll interval",
     # Grafana (docs/site/grafana.md): on when COMPOSE_PROFILES names it, which `planetai grafana` does. Set up draws
     # these as one block, with whether it is on and how to open it (Tomas, 24 Oct 2026: it was nowhere on the page).
     "GRAFANA_BIND": "Grafana address", "GRAFANA_PORT": "Grafana port", "GRAFANA_ADMIN_PASSWORD": "Grafana password",
+    "PREDICT_MODEL": "Forecast model",
 }
 # Read at start and never shown: Set up says only whether it is set. Every other bootstrap value is printed as it is.
 BOOTSTRAP_SECRET = {"GRAFANA_ADMIN_PASSWORD"}
@@ -229,6 +254,7 @@ CHOICES = {
     "SHARE_LEVEL":   ("off", "open"),                        # cell and means are named in the help and refused here, so a node cannot sit at a level that does nothing
     "UI_ASK":        ("on", "off"),
     "UI_GROUND":     ("svg", "map"),
+    "PARENT_INDOOR": ("off", "on"),                          # a room's hourly mean on a parent's disk; off unless the keeper turns it on
     "MAP_TILES":     ("off", "on"),                          # live tiles leave the house; off by default, a keeper turns them on in Set up
     "UPDATE_CHECK":  ("on", "off"),
     "SPECIES_MATCH": ("on", "off"),                          # a plant or animal name asked of api.gbif.org; off by default (SPEC_species §2)                          # a daily request to planetai.fab.city; on by default (Tomas, 30 Sep 2026)
@@ -244,6 +270,7 @@ CHOICES = {
 OUTWARD = {
     "SHARE_LEVEL",          # what a reader with no token may read from this node
     "PARENT_API_URL",       # where hourly means are posted
+    "PARENT_INDOOR",        # whether the rooms' hourly means and alerts go to the parent too
     "CKAN_PORTALS",         # open-data portals this node reads from and publishes cells for
     "RETICULUM_PRESENCE",   # the node announcing its existence and a coarse cell over radio
     "RETICULUM_PRESENCE_RES",  # how precisely it does so
@@ -315,7 +342,7 @@ def writable(key: str) -> bool:
 
 
 def get(key: str, default: str = "") -> str:
-    v = _rows().get(key)
+    v = None if key in ENV_ONLY else _rows().get(key)    # the environment's alone, whatever a row says
     if v is not None:
         return v
     return os.getenv(key, default)
@@ -326,6 +353,8 @@ def set(key: str, value: str) -> None:  # noqa: A001
         raise KeyError(f"{key} is not a runtime setting, and no installed pack declares it")
     if value and key in CHOICES and value not in CHOICES[key]:
         raise ValueError(f"{value!r} is not a value {key} accepts. {RUNTIME[key][4]}")
+    if key == "PUBLIC_URL" and value and (not value.startswith("https://") or value.endswith("/")):
+        raise ValueError(f"{value!r} is not an address {key} accepts. {RUNTIME[key][4]} Write it as https://… with no / at the end.")
     import psycopg
     from psycopg.rows import dict_row
     with psycopg.connect(DB, row_factory=dict_row, autocommit=True) as con, con.cursor() as cur:
@@ -500,6 +529,12 @@ def describe(unlocked: bool = False, public: frozenset | set = PUBLIC) -> dict:
             "default": r["default"], "pack": r["pack"]})
     for k, label in BOOTSTRAP.items():
         v = os.getenv(k, "")
+        help_ = BOOTSTRAP_HELP.get(k)
+        if k == "NODE_KIND":
+            import placewords
+            now = placewords.role()
+            help_ = help_.format(Role=now.capitalize(), other="community" if now == "private" else "private")
         out["bootstrap"].append({"key": k, "label": label, "value": ("set" if v else "") if k in BOOTSTRAP_SECRET else v,
-                                 "group": BOOTSTRAP_GROUP.get(k, "system"), "secret": k in BOOTSTRAP_SECRET})
+                                 "group": BOOTSTRAP_GROUP.get(k, "system"), "secret": k in BOOTSTRAP_SECRET,
+                                 **({"help": help_} if help_ else {})})
     return out

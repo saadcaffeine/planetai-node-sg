@@ -32,6 +32,7 @@ import time
 from urllib.parse import urlparse
 
 import httpx
+import placewords
 import re
 from buttons import pick
 from contextlib import asynccontextmanager
@@ -172,10 +173,35 @@ def ladder(cfg: dict) -> list[Rung]:
     return rungs
 
 
+KIND = ""        # the node's kind, from its /health; a community node sends feeds and nobody answers its alerts
+NO_ACT = placewords.NO_ACT
+
+
+def no_act() -> bool:
+    return not placewords.is_house(KIND or None)   # before the first /health read, the NODE_KIND this container was given
+
+
+def tg_status() -> str:
+    """The startup line about the bot. A community node's ids are never printed: its keeper chats sit beside subscribers."""
+    if not TG_TOKEN():
+        return "NOT configured (no TELEGRAM_BOT_TOKEN in settings or .env) — the bot will not answer anyone"
+    if no_act():
+        return f"bot set, answering subscribers and {len(CHATS())} keeper chat(s)" if CHATS() else \
+            "bot set, answering subscribers; no keeper chat (TELEGRAM_CHAT_IDS is empty)"
+    if CHATS():
+        return f"bot set, answering {len(CHATS())} chat(s): {sorted(CHATS())}"
+    return "NOT configured (no TELEGRAM_CHAT_IDS in settings or .env) — the bot will not answer anyone"
+
+
 async def refresh_ladder(hc: httpx.AsyncClient) -> None:
-    """Every minute: re-read the runtime settings so a change in the dashboard reaches the bot without a restart."""
-    global RUNGS
+    """Every minute: re-read the runtime settings so a change in the dashboard reaches the bot without a restart,
+    and the node's kind, so the bot knows whether anybody answers here."""
+    global RUNGS, KIND
     while True:
+        try:
+            KIND = (await hc.get(node_url("/health"), timeout=10)).json().get("kind") or KIND
+        except Exception as e:  # noqa: BLE001
+            log.warning("health unreachable at %s: %s", MCP_URL, type(e).__name__)
         try:
             r = await hc.get(node_url("/settings/raw"))
             cfg = r.json() if r.status_code == 200 else {}
@@ -209,6 +235,30 @@ or work here, on Telegram.
 - Under 100 words unless the person asks for detail. One message, not a report.
 - If you do not know, say so. Reply with the answer only; do not narrate what you did."""
 
+
+# A community node talks to neighbours who follow its feeds and to its keepers, about the place outdoors. It measures no
+# rooms and takes no notes on alerts (placewords.NO_ACT), so its prompt never says "inside" or asks for `act`.
+COMMUNITY_SWAPS = [
+    ("and tells the people there what to do about", "and tells the people around it what is happening with"),
+    ("You are talking to the people who live\nor work here, on Telegram.",
+     "You are talking, on Telegram, to people who follow this community node: neighbours subscribed to its feeds and the\n"
+     "keepers who look after it. It measures the place outdoors and never anyone's rooms: never speak of indoor air, a\n"
+     "house or a home, say what the stations here, the models and the satellites show."),
+    ("(🏠 inside, 🌳 outside,", "(🌳 outside,"),
+    ("- When a person says they did something about an alert, record it with `act` as their note, and thank them. It is "
+     "their note on what happened, not the node's measurement: the node measures that itself, from the sensors.",
+     "- If a person says they did something about an alert, thank them and tell them: " + NO_ACT + " Never call `act`."),
+]
+
+
+def bot_system() -> str:
+    """The bot's prompt as this node speaks: SYSTEM on a home or a business, the community words elsewhere."""
+    if not no_act():
+        return SYSTEM
+    out = SYSTEM
+    for old, new in COMMUNITY_SWAPS:
+        out = out.replace(old, new)
+    return out
 
 def clean(text: str) -> str:
     """Strip thinking blocks and Markdown: Telegram gets plain text, and a model reaches for ** and ``` anyway."""
@@ -267,7 +317,7 @@ async def chat(hc: httpx.AsyncClient, rung: Rung, messages: list, tools: list | 
     if final and rung.small:            # a small model narrates its reasoning as prose; a schema stops that
         body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}}}
     if rung.small:
-        messages[0] = {"role": "system", "content": (system or SYSTEM) + "\n/no_think"}
+        messages[0] = {"role": "system", "content": (system or bot_system()) + "\n/no_think"}
     # After a tool result, answer without thinking. The thinking is what chooses a tool, and it is short; after
     # the result it was a model counting a list in hidden text: on node #1, gemma4:31b wrote 1,162 to 1,871
     # tokens of it at 9 to 16 a second for a 42-character sentence, and the pane waited one to three minutes.
@@ -371,7 +421,7 @@ async def ask(session: ClientSession, tools: list[dict], user: str, history: lis
         for rung in order:
             # A rung that leaves the house gets what the pane gets: no settings, no report bundle, no day's export.
             tools_ = [t for t in tools if t["function"]["name"] not in PANE_WITHHELD] if rung.leaves else tools
-            messages = [{"role": "system", "content": SYSTEM}, *(history or []), {"role": "user", "content": user}]
+            messages = [{"role": "system", "content": bot_system()}, *(history or []), {"role": "user", "content": user}]
             try:
                 for _ in range(MAX_ROUNDS):
                     msg = await chat(hc, rung, messages, tools_)
@@ -499,6 +549,18 @@ WALL_ANGLES = [
     ("the heat of the ground itself, here and around", r"surface|ground"),
 ]
 WALL_SYSTEM = """You are the voice of this home's sensor node, speaking on a screen in the living room to whoever walks past, people who know nothing about air science, units or maps. Like a calm neighbour telling a short story, say what is happening in and around their home: the air, the heat, and, when your context has them, the stations nearby, what is usual for this place, the forecast, the land, the sea, fires and the ground's heat. Each fact in your context ends with where it comes from: live is measured here or nearby, model is a forecast or a model's estimate, satellite is seen from space; say it in words, such as 'the stations nearby show', 'the forecast expects', 'seen from space'. Plain everyday words only. Never write units or symbols such as µg/m³, °C, PM2.5, AQI, ppm, percent, mm or km. Say 'inside your home', 'your street', 'the neighbourhood', 'the wider area'. Never name a room, a sensor, a device or a person. Instead of numbers, compare: 'clean', 'a little hazy', 'under the World Health Organization's line', 'warmer than usual for this hour'. At most two numbers. Say what the day has been so far and what it suggests for an ordinary day, such as windows, cooking, sleep or children outside, never telling people that anything is safe, fine or without risk, only what the readings show. End with what the next few hours may bring, from the forecast or what is usual here if your context has them, or that the node will keep watching if it does not. Use only the facts in your context, and leave out what it does not have rather than saying so. Six to eight sentences, one paragraph, no lists, no greeting, no questions."""
+
+
+def wall_system() -> str:
+    """WALL_SYSTEM as this node speaks: a community or district node (NODE_KIND) is not a home, so its Wall does not
+    speak from a living room or about "your home" (app/placewords.py, Tomas 25 Nov 2026)."""
+    import placewords  # noqa: PLC0415 — the agent container reads the same app/ directory
+    if placewords.is_house():
+        return WALL_SYSTEM
+    return (WALL_SYSTEM.replace("this home's sensor node, speaking on a screen in the living room", "this place's sensor node, speaking on a screen")
+            .replace("in and around their home", "in and around this place")
+            .replace("Say 'inside your home', 'your street',", "Never speak of indoors or rooms, only of what is outside. Say 'here', 'the streets around',")
+            .replace("such as windows, cooking, sleep or children outside", "such as walking, working outdoors or children playing outside"))
 
 
 def pane_tools(listed) -> list[dict]:
@@ -863,7 +925,8 @@ async def keep_picture(hc, m: dict, chat: str) -> bool:
     if not got:
         return False
     if chat not in CHATS():
-        log.info("picture from chat %s ignored: not in TELEGRAM_CHAT_IDS", chat)
+        if not no_act():          # a community node names no chat in its log
+            log.info("picture from chat %s ignored: not in TELEGRAM_CHAT_IDS", chat)
         return False
     f, original = got
     say = lambda en, es: telegram("sendMessage", chat_id=chat, text=T(en, es=es))  # noqa: E731
@@ -1001,10 +1064,17 @@ async def handle_callback(hc, cq: dict, pending: dict) -> None:
     actor = _name_of(cq.get("from") or {})
     parsed = parse_callback(cq.get("data"))
     alert_tap = parse_alert_callback(cq.get("data"))
+    if no_act() and re.match(r"f[dl]:", str(cq.get("data") or "")):
+        return await subscriber_tap(hc, cq)       # a subscribe card's button, from any chat
     if chat not in CHATS():
-        log.info("callback from chat %s ignored: not in TELEGRAM_CHAT_IDS", chat)
+        if not no_act():
+            log.info("callback from chat %s ignored: not in TELEGRAM_CHAT_IDS", chat)
         if qid:
             await telegram("answerCallbackQuery", callback_query_id=qid)
+        return
+    if (alert_tap or parsed) and no_act():
+        if qid:
+            await telegram("answerCallbackQuery", callback_query_id=qid, text=NO_ACT)
         return
     if alert_tap:
         return await _handle_alert_tap(hc, cq, pending, chat, actor, *alert_tap)
@@ -1041,6 +1111,52 @@ async def handle_callback(hc, cq: dict, pending: dict) -> None:
                               es="¿Qué hiciste en su lugar? Una línea, o ignórame."))
 
 
+# ----------------------------------------------------------- subscribers (community node only)
+# Anyone can subscribe to a community node's bot, for feeds only. The app's /subscribers/* routes hold the rows and
+# the words; the chat id travels in the POST body and is never logged here. No model, no history.
+SUB_COMMANDS = ("/feeds", "/now", "/week", "/stop")
+
+
+async def _sub(hc, route: str, chat: str, **more):
+    r = await hc.post(node_url(f"/subscribers/{route}"), json={"chat": chat, **more}, timeout=15)
+    if r.status_code != 404:
+        r.raise_for_status()
+    return r
+
+
+async def subscriber_message(hc, chat: str, text: str) -> None:
+    """One message to a community node's bot: a command through its route, the card for a chat with no row (or
+    /start, /feeds), and the subscriber's `other` line for anything else."""
+    cmd = text.split(maxsplit=1)[0].split("@")[0].lower() if text else ""
+    if cmd in ("/now", "/week", "/stop"):
+        await telegram("sendMessage", chat_id=chat, text=(await _sub(hc, cmd[1:], chat)).json()["text"])
+        return
+    r = await _sub(hc, "card", chat)
+    if r.status_code == 404:
+        r = await _sub(hc, "start", chat)
+    elif cmd not in ("/start", "/feeds"):
+        await telegram("sendMessage", chat_id=chat, text=r.json()["other"])
+        return
+    c = r.json()
+    await telegram("sendMessage", chat_id=chat, text=c["text"], reply_markup={"inline_keyboard": c["keyboard"]})
+
+
+async def subscriber_tap(hc, cq: dict) -> None:
+    """A tap on the card: fd:<feed> flips a feed, fl:<lang> sets the language; the card is redrawn in place."""
+    data = str(cq.get("data") or "")
+    msg = cq.get("message") or {}
+    chat = str((msg.get("chat") or {}).get("id", ""))
+    what = data[3:] if data.startswith("fd:") else "lang:" + data[3:]
+    try:
+        c = (await _sub(hc, "toggle", chat, what=what)).json()
+        await telegram("editMessageText", chat_id=chat, message_id=msg.get("message_id"), text=c["text"],
+                       reply_markup={"inline_keyboard": c["keyboard"]})
+    except Exception as e:  # noqa: BLE001 — a type name only: the chat id stays out of the log
+        log.warning("subscriber tap failed: %s", type(e).__name__)
+    if cq.get("id"):
+        await telegram("answerCallbackQuery", callback_query_id=cq["id"])
+
+
 async def announce_buttons(hc) -> None:
     """The bot's signature on the node: TELEGRAM_BUTTONS=1 tells the app its event messages may carry the three
     buttons. A node without the agent container never gets the setting and sends the same message bare
@@ -1052,6 +1168,36 @@ async def announce_buttons(hc) -> None:
     except Exception as e:  # noqa: BLE001
         log.warning("could not turn the event buttons on (%s: %s): messages go without buttons",
                     type(e).__name__, str(e)[:120])
+
+
+async def act_command(hc, chat: str, text: str) -> bool:
+    """/act N <what you did>: recorded on the node. True when the message was this command and has been answered."""
+    if not text.startswith("/act"):
+        return False
+    if no_act():
+        await telegram("sendMessage", chat_id=chat, text=NO_ACT)
+        return True
+    parts = text.split(maxsplit=2)
+    if len(parts) >= 2 and parts[1].isdigit() and len(parts) < 3:
+        # No words, no row. `act` used to substitute "acted" here, which put a placeholder
+        # where the person's own sentence belongs — and rho is built out of those sentences.
+        # Asking costs one message and gets something true.
+        await telegram("sendMessage", chat_id=chat,
+                       text=T(f"What did you do about it? Send it with your words:  /act {parts[1]} <what you did>",
+                              es=f"¿Qué hiciste? Envíalo con tus palabras:  /act {parts[1]} <lo que hiciste>"))
+        return True
+    if len(parts) >= 3 and parts[1].isdigit():
+        try:
+            async with node_session(hc) as (session, _t):
+                await session.call_tool("act", {"alert_id": int(parts[1]), "note": parts[2], "agent": f"{NAME}/telegram"})
+            said = T("Recorded what you did.", es="Anotado lo que hiciste.")
+        except Exception as e:  # noqa: BLE001
+            log.warning("act on #%s failed: %s: %s", parts[1], type(e).__name__, str(e)[:200])
+            said = T("⚠️ I couldn't record that. Nothing was saved; try again in a minute.",
+                     es="⚠️ No pude anotarlo. No se guardó nada; inténtalo de nuevo en un minuto.")
+        await telegram("sendMessage", chat_id=chat, text=said)
+        return True
+    return False
 
 
 def ladder_text(pins: dict, chat: str) -> str:
@@ -1083,7 +1229,7 @@ async def main():
     asyncio.create_task(refresh_ladder(hc))
     await asyncio.sleep(2)
     log.info("%s: ladder %s", NODE, [f"{r.name}:{r.model}" for r in RUNGS])
-    log.info("telegram: %s", f"bot set, answering {len(CHATS())} chat(s): {sorted(CHATS())}" if TG_TOKEN() and CHATS() else "NOT configured (no TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_IDS in settings or .env) — the bot will not answer anyone")
+    log.info("telegram: %s", tg_status())
     try:                                   # once, so the log says the node answered and how many tools it offers
         async with node_session(hc) as (_s, tools):
             log.info("%d tools", len(tools))
@@ -1129,6 +1275,12 @@ async def main():
                         continue
                 except Exception as e:  # noqa: BLE001
                     log.warning("offer relay failed: %s", type(e).__name__)
+                if no_act():                  # a community node: anyone can subscribe to its feeds
+                    try:
+                        await subscriber_message(hc, chat, text)
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("subscriber message failed: %s", type(e).__name__)
+                    continue
                 log.info("message from chat %s ignored: not in TELEGRAM_CHAT_IDS %s", chat, sorted(CHATS()))
                 # once per chat per run, so a second person in the house learns why it is quiet (audit, 15 Oct)
                 if chat not in told_unknown:
@@ -1136,6 +1288,12 @@ async def main():
                     await telegram("sendMessage", chat_id=chat, text=T(
                         f"This node answers its household only. To be added, ask whoever set it up to add this chat: {chat}.",
                         es=f"Este nodo solo responde a su casa. Para entrar, pide a quien lo instaló que añada este chat: {chat}."))
+                continue
+            if no_act() and text.split(maxsplit=1)[0].split("@")[0].lower() in SUB_COMMANDS:
+                try:                          # the keeper's chats get the feeds' commands too
+                    await subscriber_message(hc, chat, text)
+                except Exception as e:  # noqa: BLE001
+                    log.warning("subscriber command failed: %s", type(e).__name__)
                 continue
             if await _keep_alert_note(hc, pending, chat, m, text, time.monotonic()):
                 continue                              # the answer to a pack button's question
@@ -1150,27 +1308,8 @@ async def main():
                              es="⚠️ No pude guardar esa nota en el nodo. El No encaja queda; la nota se pierde.")
                 await telegram("sendMessage", chat_id=chat, text=said)
                 continue
-            if text.startswith("/act"):
-                parts = text.split(maxsplit=2)
-                if len(parts) >= 2 and parts[1].isdigit() and len(parts) < 3:
-                    # No words, no row. `act` used to substitute "acted" here, which put a placeholder
-                    # where the person's own sentence belongs — and rho is built out of those sentences.
-                    # Asking costs one message and gets something true.
-                    await telegram("sendMessage", chat_id=chat,
-                                   text=T(f"What did you do about it? Send it with your words:  /act {parts[1]} <what you did>",
-                                          es=f"¿Qué hiciste? Envíalo con tus palabras:  /act {parts[1]} <lo que hiciste>"))
-                    continue
-                if len(parts) >= 3 and parts[1].isdigit():
-                    try:
-                        async with node_session(hc) as (session, _t):
-                            await session.call_tool("act", {"alert_id": int(parts[1]), "note": parts[2], "agent": f"{NAME}/telegram"})
-                        said = T("Recorded what you did.", es="Anotado lo que hiciste.")
-                    except Exception as e:  # noqa: BLE001
-                        log.warning("act on #%s failed: %s: %s", parts[1], type(e).__name__, str(e)[:200])
-                        said = T("⚠️ I couldn't record that. Nothing was saved; try again in a minute.",
-                                 es="⚠️ No pude anotarlo. No se guardó nada; inténtalo de nuevo en un minuto.")
-                    await telegram("sendMessage", chat_id=chat, text=said)
-                    continue
+            if await act_command(hc, chat, text):
+                continue
             if text.startswith("/learned"):
                 # No model, as /stack: the node's own sentences, printed. Each learning's statement was written by
                 # the node from its numbers (app/learn.py), so nothing here can add one.

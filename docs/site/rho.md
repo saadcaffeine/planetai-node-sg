@@ -1,5 +1,5 @@
 # ρ: the loop closed
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 ρ (rho) is the share of the node's act-level asks (alerts and events it sent, and its children's alerts) that a
 person answered within 24 hours. It is the node's
@@ -33,9 +33,13 @@ the event once instead. Packs the engine does not replace still send through rul
 `rules` or `shadow` node every act-level alert counts. A node with no children has an empty `events` table, so the
 third row adds nothing.
 
+A community node asks nobody to act, so it counts only its children's households: its own alerts and events are
+left out, `funnel` in `GET /rho` is `null`, and `POST /actions` answers 409 to any answer (a `decided` row is still
+taken). The bot's `/act` says so too. A private node counts as above.
+
 ![ρ: of the act-level asks sent, the share that got an answer within 24 hours](img/rho.svg "The first acknowledged or acted answer stops the clock. The figures are an example.")
 
-> **Gap in v0.92.0.** A child pushes every `alerts` row to its parent, the unsent ones included, and none of its
+> **Gap in v0.93.0.** A child pushes every `alerts` row to its parent, the unsent ones included, and none of its
 > events. A parent's pooled ρ therefore counts a child on `ALERT_ENGINE=events` the old way.
 
 `GET /rho` on node #1, an events node:
@@ -73,12 +77,12 @@ row of rings. The doors' Wall does not show it.
 
 | stage | meaning | written by | in ρ |
 |---|---|---|---|
-| `acknowledged` | somebody saw it | `POST /actions`, the bot's Not now | yes |
+| `acknowledged` | somebody saw it | `POST /actions`, the bot's Not now, `not now <id>` over LXMF | yes |
 | `decided` | somebody said what would be done | the dashboard's Decide form, `POST /actions` | no |
-| `acted` | somebody did the thing | the dashboard's *I did this* and Done, a drawing on Place tied to an issue, `planetai act`, `/act` on Telegram, `act <id>` over LXMF, the MCP `act` tool, `POST /actions` | yes |
+| `acted` | somebody did the thing | the dashboard's *I did this* and Done, a drawing on Place tied to an issue, `planetai act`, `/act` on Telegram, `done <id>` over LXMF, the MCP `act` tool, `POST /actions` | yes |
 | `measured` | the condition stopped | derived in the funnel (below); `POST /actions` refuses it | no |
 | `settings` | a setting was changed, with no alert | the node, on `PUT /settings` | no |
-| `dismissed` | *Doesn't fit*, said of an event's advice | `POST /actions` with an `event_id` | no |
+| `dismissed` | *Doesn't fit*, said of an event's advice | `POST /actions` with an `event_id`, `doesn't fit e<id>` over LXMF | no |
 | `place` | a drawing, a change, a download or a share on Place, one line in the ledger | the node, from Place | no |
 
 An event's three answers (`acted`, `acknowledged`, `dismissed`) carry an `event_id` and no `alert_id`. ρ and the
@@ -155,7 +159,7 @@ counts in ρ like any other. A `choice` the alert did not offer is a 400, and an
 | `planetai act <id> [note]` | `$(whoami)` | writes `acted` |
 | Telegram `/act <id> <words>` | `<AGENT_NAME>/telegram` | writes nothing; the bot asks "What did you do about it?" |
 | the MCP `act` tool | its `agent` argument | refuses, and refuses placeholders such as `acted`, `done` or `ok` |
-| `act <id> [note]` over LXMF | `lxmf:<hash>` | writes `acted (via reticulum)` |
+| `done <id> [note]` over LXMF, or `not now`, `doesn't fit`, `act` | `lxmf:<hash>` | writes the word, `done (via reticulum)` |
 
 The note should be what the person said. The MCP tool and the Telegram bot will not write a row without one, the
 terminal and the radio fill in a placeholder, and `POST /actions` takes any note. `GET /actions` lists every answer

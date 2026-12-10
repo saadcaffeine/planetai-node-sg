@@ -1,16 +1,16 @@
 # The Place door
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Place is the ground around the node as a small GIS, built like a layer cake: the sky at the top, the ground at the
 bottom, and between them a map drawn from data the node keeps on its own disk and geometry it computes itself. It is
 one of the five doors on the [dashboard](dashboard.md). Nothing from inside the house is listed or drawn here.
 
-Five packs feed the ground. The `place` pack fetches everything within `PLACE_RADIUS_M` (1,000 m) from OpenStreetMap
+These packs feed the ground. The `place` pack fetches everything within `PLACE_RADIUS_M` (1,000 m) from OpenStreetMap
 into PostGIS and summarises it monthly: buildings and the ground they cover, shops, schools, clinics, kilometres of road,
 the share of green, the walk to the nearest of each. With credentials, `earth-engine` adds Google Open Buildings
 footprints and the yearly building count since 2016; `earth` adds the AlphaEarth year compare, `terrain` the
 Copernicus DEM, and `surface-heat` the ground's heat from Landsat and MODIS. The `hydro` pack adds the rivers and
-basins, the `energy` pack the power grid, and the `index` pack the city's row on the Fab City Index.
+basins, the `energy` pack the power grid, the `supply` pack where the water comes from, and the `index` pack the city's row on the Fab City Index.
 
 ## Turn it on
 
@@ -35,9 +35,6 @@ The head gives the cell's id, resolution, edge and area, and the node's position
 screen with the token. Under it is a line to ask the node about this place (press `/` to get there; `UI_ASK=off` removes it) and
 **Tools**. Below that are the layers on the left and the screen beside them.
 
-Once a Fab City Index place is chosen and read, the head has one more line: the place, its label and its FCI or range,
-and **its figures**, which goes down to the full row in the place in figures.
-
 ## The layers
 
 On the left is a list of what the node can show about the ground around the house.
@@ -53,7 +50,11 @@ and if the row cannot draw, why: **token-only**, **not here**, **live map**, or 
 start on: this house's outdoor kit, the public stations, the species, the cell the node stands in, the street map
 and the images. Once the hydro pack has fetched them (`planetai run hydro fetch`), two more rows wait under water:
 Rivers draws them wider with each order and Basins the level-12 basins, the node's own brighter, and a tap on a
-river gives its flow, the ground it drains and how far it runs to the sea. With the energy pack on, **Power grid**
+river gives its flow, the ground it drains and how far it runs to the sea. With the supply pack on, **Water supply**
+waits under built, off at first: the water works round the node and the origins of the sources the keeper stated.
+On a house the works' points go only to the keeper, so a screen without the token draws none. A printed sheet draws the
+mapped works on a community node and nothing of the supply on a house, and never a point the keeper typed. A tap on a work gives its
+kind, its name and who runs it. With the energy pack on, **Power grid**
 waits under built: the grid's plants, sized by what they can make, its substations and cable heads, and the node's
 seven cells with how many MW are made in each. Its line counts the plants and substations on the grid and says how
 far the nearest one is. The points and the cells need the screen's token. Nothing from inside the house is listed or
@@ -121,9 +122,19 @@ under it and a north arrow. Beside it are the node's name and the scale, each la
 layer list with where it comes from, your maps on the screen with their colours, the centre and id of the node's res-8
 cell, the sheet's width, the grid's step and the credits.
 
-The pages after the sheet are A4 upright, and each has a head line with the node's name and its page number.
+The pages after the sheet are A4 upright, and each has a head line with the place's name and its page number. The
+name is `PLACE_NAME`, or the node's name while that is empty.
 
-1. The place in figures. These are the rows under the map on Place, with the yearly figures, Rivers and the city's Fab
+After the reading's pages comes What is coming: one row a day from the forecast, with the highest hour of fine dust,
+the hottest hour as it feels, the day's rain with its hours, and the highest waves. A day with hours over the WHO line
+for fine dust or over the node's heat line says how many, and under the table a sentence says what each column and its
+line mean. It is a forecast from weather and air models, and the page says so. A node with no forecast has no such
+page. The rest follow.
+
+On a community node set to `SHARE_LEVEL=open` a reader with no token gets the whole report: the picture, the reading
+and these pages. A house gives the picture and the reading only to a screen holding its token.
+
+1. The place in figures. These are the rows under the map on Place, with the yearly figures, Rivers, Water supply and the city's Fab
    City Index row. Where the Index has read the city, a line gives the address of the city's own Index report.
 2. What the node holds about its place. Each row of the layer list stands under its heading as held, held in part, not
    yet, or withheld without the token, with where it comes from and, for an empty row, the command that fills it.
@@ -158,6 +169,12 @@ and no network. When Set up › Model has a model on your own network, the repor
 to a screen holding the admin token. Press it and the node asks that model, which takes a few minutes. The node keeps
 the text only if every figure in it is one the node holds. If not, it says why, and its own reading stands. The node
 does not send this to a model outside your network, and the small model on the node itself does not write it.
+
+With the supply pack on, the reading can say where the water comes from: that it is piped by the first source, from works
+some kilometres away and in which basin, or that it comes by truck, from a well, from a spring, from rain kept off the
+roof or bought bottled. When the first source fails at times or often, a second line says so. It names what fills the
+gap only when the second source is of a different kind. The reading then offers a way to improve the place, "Count the
+days the tap is dry": keep a tally on one street for a month, with each dry day, each truck bought and what it paid.
 
 Distances in the reading are whole kilometres, and what comes from the public map covers a kilometre round the node,
 so nothing in it is closer than the res-8 cell. A report opened without the token has no reading. The sources page
@@ -206,6 +223,17 @@ row in the ledger on Data.
 The first time a node runs with the seven, it claims each neighbour where one of its sensors stood within 500 m of it,
 the old line, so no sensor that counted before stops counting.
 
+## The territory
+
+On a community node the map opens on the ground it covers, its seven resolution-7 cells, drawn as the 49
+resolution-8 cells inside them. Its own cell is filled in blue. A home that sends to it fills the cell it stands in,
+never its point. A cell with a public station has a solid outline, and one with a radio the mesh gateway hears a
+dashed one. A cell where one of the node's own sensors was heard in the last 24 hours is a light blue, and every
+other cell is not read yet. When one cell holds more than one of these, the first in that order is drawn.
+
+Under the screen a line counts them, "The territory: 49 cells, 6 read", with one swatch for each kind of cell. A
+home or a station outside the seven is neither drawn nor listed there; the map's marks and Data › Sensors name it. A private node's map has none of this.
+
 ## The tools
 
 **Tools**, beside the ask line, opens a menu of what the node can do with this place. **Rings and
@@ -234,6 +262,17 @@ is, how much water it carries on average and how far it still runs to the sea, a
 the square. **on the map ↑** turns on the Rivers and Basins rows and takes the map out to District scale, where the
 nearest river is in view. Before the fetch the row says `planetai run hydro fetch`. The same seven figures are in
 Data › Models and satellite, under "Rivers within 25 km".
+
+**Water supply** follows it, once the supply pack is on. It names the first source the keeper stated and its kind, and
+for that source says how well it holds, how far its origin is and whether the origin is in the basin that holds the
+middle of the node's cell, in another basin the node holds, or outside them. The origin is the point the keeper typed,
+or a mapped water work, pumping station, reservoir, dam, well or water tower of the name the keeper wrote; a tank or a
+pipeline is never one. Where several works share the name, the one nearest the middle of the cell is taken. The other
+sources are listed after it by name and kind. An entry that did not parse is shown with its problem, to the keeper
+only. With nothing stated the row says **not stated**. The keeper also sees `set SUPPLY_SOURCES on Set up`; a reader
+with no token, and the report, see only **not stated**. The row counts the works drawn if the map has any. **on the map
+↑** turns the layer on and takes the map out to the first source's origin when the answer carries its point, else to
+the nearest work with a point, else to the cell. The sources are set under [`supply`](packs-reference.md#supply).
 
 **Fab City Index** is a row in that band, under land and coast. It names the place this node belongs to, which
 `planetai place` chooses, with the label the Index gives its score (**Partial** or **Simulated**), and then the Index's own

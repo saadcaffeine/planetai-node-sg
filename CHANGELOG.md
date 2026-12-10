@@ -1,5 +1,311 @@
 # Changelog
 
+## v0.93.0 — 2026-11-29 — A node for a community
+
+This release is mostly about the community node. A node is now private, for a home or a business, or a community node,
+for a neighbourhood, and you choose which when you install it. A community node keeps its rooms to itself and asks
+nobody to act, and what its bot, alerts and report say is about the place around it. It takes in what the homes around
+it send, people can follow its air, heat, rain and swell on Telegram in English or Bahasa Indonesia, and anyone can
+print its Place report, with the days ahead and where the water comes from. Nodes hear each other now. They meet
+through the Fab City hub on Reticulum, and `planetai hello` reaches the programme's inbox without a GitHub account. A
+sensor can be corrected against a better one beside it, and a node can forecast its own readings. What a stranger
+reads is measured from the middle of the node's cell. This release changes the page and the packs together again, so
+if something looks off after you update, tell me what you saw and on which screen.
+
+- **29 Nov: a whole kilometre on Place reads 6 km.** Since distances a stranger reads are whole kilometres from the
+  middle of the cell, Place's list and the marks on the map's edge printed them as "6.00 km".
+
+- **29 Nov: the registry of open data sources is synced** to awesome-fabcity-data aae7fd7, 304 entries (296 before).
+
+- **29 Nov: a community node no longer talks about rooms.** Its bot, the Wall, the morning memory, the test alert and
+  Ask never mention an indoor sensor, and a rule that reads rooms is not sent from a community node. The report's
+  first line reads the air outside: it says "the air here" when three or more stations read alike, otherwise it names
+  the station, and a station that reads worse than the rest is named too. A private node says what it said before.
+- **29 Nov: the report no longer asks you to check a radio that never sent.** A radio the node has heard but that
+  has never sent a reading, a tracker plugged in to be set up for example, came up in the report's to-do as "it has
+  stopped sending", ahead of any failed health check. It now waits for its first reading. A sensor that sent and
+  then went quiet still comes up as before.
+- **29 Nov: Calibrate lists the sensors you could correct.** Every outdoor sensor not already in a pair gets a row
+  with the nearest sensor reading the same metric and how far apart the two are. Within 10 m the row has a start
+  date and a button that adds the pair to Set up, on a screen unlocked with the admin token. Further away it says one
+  of the two has to move first. Above the list, and in [Corrections](docs/site/calibrate.md), eight steps for putting
+  two sensors side by side. Pairs typed by hand in Set up keep the 50 m limit.
+- **29 Nov: Place reads the Index once, in the place in figures.** The head no longer carries its own Fab City Index
+  line, the Index row in the place in figures already reads it, and In the city on Now still scrolls there. Under the
+  map, the territory block no longer lists the homes and stations outside the seven cells, the map's marks and
+  Data › Sensors name them.
+- **29 Nov: on a community node the Fab City Index opens Also read here.** It used to sit in Now's right column
+  beside the node's own rows, it is now the first band in Also read here, under both columns. A private node keeps it
+  in the right column.
+- **29 Nov: Around this place on Now is one switch, and Now can be saved as a picture.** Air, Heat, Water and Energy
+  each change the figure and the map beside it in place: the map shows the stations' PM2.5 or temperature, the
+  substation and the plants (on a screen with the node's token), or the works of each stated water source. Water no
+  longer leaves Now for Place. The map is fitted to what it shows, and made again when the column beside it changes
+  height, so the marks stay on their places. Snapshot, beside the time on Now, saves a 1080 × 1350 JPG of the screen:
+  the sentence, the day or the mix or the sources, the map without the node's own dot or its rings, the rows, the
+  date and the map's credit.
+- **28 Nov: the doors read better on a phone and a wall.** A phone that opens a public link at `/ui` now reaches the
+  phone page at the same path, where it used to be sent to `/` and got a 404; the phone page's link back to the
+  doors keeps the path too, and a `#place` link on a phone opens Place. On a phone the bar takes three rows instead
+  of four: the name, its kind and the three icons share the first. Every control in the bar is at least 40 px on a
+  desk and 44 px under a finger. Labels start at 12 px and body text at 16 px. The printed report's sheets keep to
+  the screen on a phone instead of scrolling sideways. On a narrow Wall the map's name and its credit line no longer
+  print over each other or under the back strip. Now's "Also read here" packs its bands in columns, and a screen
+  that cannot read the settings gets a Set up page that says whose it is and where to go.
+- **28 Nov: Now has a Water row under Around this place.** Once the keeper has stated where the water comes from, the
+  row names the first source, how it holds and its kind, with the other sources under it and the first one's works in
+  whole km from the middle of the cell. Pressing it opens Place.
+- **28 Nov: a new `supply` pack says where a place's water comes from.** The keeper writes the sources in order of use
+  in `SUPPLY_SOURCES`, each as a name, a kind (piped, truck, well, spring, rain or bottled), how well it holds and an
+  origin, a point or the name of a water work on the public map. The node reads the water works, pumping stations,
+  towers, reservoirs, dams, wells, water tanks and water pipelines round it from OpenStreetMap once a month, and finds
+  each origin, how far it is from the middle of the node's cell and which basin it is in. Place has a Water supply row,
+  and a layer for the works once you switch it on. The reading says how the water comes and, when the first source
+  fails, says so and how to count the dry days; it names what fills the gap when the second source is of another kind.
+  The printed report always takes a stranger's answer, so it has distances in whole kilometres and never a point the
+  keeper typed. A public link needs one more path, `/supply`, listed in Sharing.
+- **28 Nov: distances and bearings a node keeps are measured from the middle of its cell.** Fires, the nearest school,
+  clinic, market and place of worship, the nearest river, the forecast's village and the sea, the island's stations,
+  fab labs and the ring's nearest station are measured from the middle of the node's res-8 cell and kept rounded:
+  whole km, whole degrees for bearings, and the nearest 100 m for `nearest_*_m` and `river_m`. A `nearest_*_m` is
+  kept only when the place pack's fetch is sure to hold the nearest from the middle. The sea's two sensors
+  are named without a distance, and the earth-engine timelapse is centred on the middle and names each frame by its
+  cell. `/nearby` gives a reader without a token only the stations every point of the cell would keep, in whole km,
+  and refuses `?audit=1`; `/observations` cuts such a reader's `meta` as `/sensors` does; `/alerts` gives it no
+  text. On update, after the backup the update takes, the first poll removes the past rows of `nearest_school_m`,
+  `nearest_health_m`, `nearest_market_m`, `nearest_worship_m`, `fires_nearest_km`, `fires_nearest_bearing`,
+  `fires_upwind_km`, `fires_upwind_bearing`, `fires_local_24h`, `fires_region_24h`, `fires_local_upwind`,
+  `fires_region_upwind`, `frp_local_mw`, `frp_region_mw` and `river_m`, and the `substation_km` and
+  `large_plant_km` rows that are not whole km, from the readings and the hourly means, and rebuilds the hourly means.
+  `/export` leaves out the text of an alert raised before then, and `/report/latest` gives a reader without a token
+  no text from a report written before then. Schema 0.69.
+
+- **28 Nov: `/sensors` gives no position finer than the node's cell.** A model's sample and the map's summary are
+  taken at the node's own point, and a reader without a token got that point to three decimals, about 80 m. Every row
+  of a model or of the map now stands at the centre of its own cell, so one taken at the node's point stands where
+  `/health` publishes the node. A station keeps three decimals, and a token or this machine reads every row as it is kept.
+
+- **28 Nov: a community node's Place report opens complete from its public link.** A reader with no token now gets the
+  picture of the place on the first sheet and the reading after it, what kind of place this is and the ways to improve
+  it. A house still keeps both to its own screens. The report has a new page, What is coming: the forecast's days for
+  fine dust, heat, rain and the sea, each against its line, with a sentence on what the line means. The report is
+  titled with `PLACE_NAME`, and `/health` gives it as `place`. The community bot's weekly message now ends with the
+  Place report. A public link needs six more paths, listed in Sharing. A model asked for the fuller reading is now told
+  to keep the public map's limit, and a text that grades the place where its figures do not (dense, unplanned) is refused.
+- **27 Nov: anyone can subscribe to a community node's bot for feeds.** `/start` shows a card to pick feeds (the
+  weekly report on Mondays at 07:00, air, heat, waves, fire, rain and floods) and a language, English or Bahasa
+  Indonesia. `/feeds`, `/now`, `/week` and `/stop` work from then on; anything else gets one line, and no model
+  answers a subscriber. The keeper's chats keep everything they had. Lines come from rules with a `feed:` block and
+  from three rules that only feed subscribers: air around, heat ahead and rain ahead. They use outdoor and public
+  readings only, never an indoor sensor or a room; a child node's station counts only when the child signs its
+  pushes, and is never named ("a neighbour's station"). Feed lines never reach Home Assistant. A person gets one message per pass, every 2 minutes. Quiet hours
+  hold everything except a fire upwind, and a line held 12 hours is dropped. The node keeps a chat number, the
+  picks, the language and the date, and `/stop` or a blocked bot deletes them. Backups leave them out. Set up ›
+  Subscribers shows counts. New settings: `PLACE_NAME`, `PUBLIC_URL` and `RAIN_HEAVY_MM` (50). Nothing of this runs
+  on a private node. See docs/site/feeds.md.
+
+- **28 Nov: Place shows a sensor two networks publish once.** The list beside the map and the distances on its edge
+  showed the same box twice, once from its own network and once through another, one of them with no distance. Each
+  is one row now, the one with a distance kept.
+
+- **28 Nov: a community node's Node door draws its traffic once.** It drew what it takes in and what it serves, and
+  under it the private node's flow told the same again. The flow is gone from a community node, and the alerts sent
+  to a phone, the day's open export and, with a parent, the hourly means sent to it are links in the one drawing.
+
+- **28 Nov: the doctor says when nobody hears the node, and hello sends nothing from a script.** A node with presence on
+  that dials no hub, as one did through a hand-written block to an old address, announced to nobody while every check
+  was green. The doctor's hub line now fails there and says to run `planetai reticulum`. `planetai hello` run with no
+  terminal used to take the empty answer as a yes and send the entry; now it sends nothing until someone types yes.
+
+- **27 Nov: a node's role is set at install, and a community node keeps its rooms private.** `planetai role
+  [private|community] [--yes]` changes the role. It warns, takes a backup, restarts the node and offers the role's
+  starting settings (`presets/roles/`). Packs are only ever added. Set up shows the role and does not change it. A
+  community node shows no indoor sensor to a reader without a token: not in any JSON read, `/history`, `/series`,
+  `/shape`, `/issues`, `/report/latest`, a stored export or an alert, and `/ask` is refused to a stranger except for
+  the Wall's paragraph, which is told only what a stranger may read. It answers
+  503 until it has read its indoor sensors once. It asks nobody to act: no answer buttons or act hint on any page, no
+  household action lines, `POST /actions` refuses an answer (409), the bot's `/act` says so, and ρ counts only its
+  children's households, with no funnel of its own asks. Now draws no pack's answer buttons even for a keeper, the Node
+  door lists no answers and says Reticulum answers nothing, and the phone page walks out from here. The Workbench lives on community nodes only: a private node's `/workbench` goes to
+  planetai.fab.city/sensors/, and its firmware fetch stops. Data › Home reads Services on a community node. Set up
+  names the room each sensor is in (Sources and Basics › Rooms). A community Node door draws what comes in and what
+  it serves, and its Place door shows its territory, 49 cells, read and unread, with anything outside listed. Exports
+  written while a node was private keep their alert lines, which can mention rooms.
+
+- **26 Nov: an alert on Reticulum says how to answer it.** On a private node, an `act` alert sent over Reticulum
+  now ends with the answers it takes, in the node's language: `↩ done 45 · not now 45` for an alert, and
+  `↩ done e7 · not now e7 · doesn't fit e7` for an event. Real alerts carried no number, so nobody in Sideband could
+  answer one, and a message from the event engine could not be answered there at all. Words after the number are
+  the note, `act 45` still works, and when the node refuses an answer the bridge's reply says why. A community node's
+  alerts carry no answers, because a community node asks nobody to act. The bridge moves to 744309e, with the same
+  `rns` and `lxmf`.
+
+- **26 Nov: a box with two particle sensors keeps both.** Some boxes carry an HM-3301 and a SEN5X side by side,
+  and Smart Citizen calls both PM2.5. The node stored the first one it was given and dropped the other, with
+  nothing in the log. On one box on 22 Nov the HM-3301 read 5.0 µg/m³ and the SEN5X 12.6, and the page showed
+  5.0. The box's `pm25` is still the sensor it always was, so its history carries on and every rule reads the
+  series it read before. The other sensor is now stored beside it as `pm25_sen5x`, `pm25_hm3301` or
+  `pm25_pms5003`, with `pm1` and `pm10` the same way. The new channels are private. The Data door shows them,
+  nothing of them is exported or sent to a parent, and the Index does not count them. It covers kits read from
+  api.smartcitizen.me and DIY nodes that publish to the node's broker. A second temperature or humidity sensor in
+  a box is still dropped.
+
+- **25 Nov: every page says what kind of node it is, and a community node's page follows.** Beside the node's name, at
+  the top of every door and of the phone page, a small box says Private node, for a home or a business, or Community
+  node, for a community or district node (`NODE_KIND`). A community node no longer says "Around the house" or "2 in
+  this house" anywhere on its page, because every word the doors draw now goes through the table its sentences and
+  Wall already used. Its Node door lists first the nodes that send to it, each with its sensors and when it was last heard,
+  and a stranger reads each as a home nearby; its flow draws them coming in and sends nothing further while there is no
+  city node. A node with a parent names it and says when its hourly means last went, where it used to say "none set"
+  whatever was set. `/health` carries `parent`, and a parent answers a push with its name.
+
+- **25 Nov: Reticulum, on the Node door and in its own guide.** The Node door has a Reticulum section: the node's
+  address with a copy button, whether it dials the Fab City hub, how many nodes it hears, where its alerts go, what it
+  answers and what it announces. [Reticulum](docs/site/reticulum.md) is a new docs page with what it does today,
+  what it does not do yet, the steps to turn it on and a table of checks to run after you do and after each update.
+  The Reticulum section of the channels page now points there.
+
+- **23 Nov: the Colima line in preflight works on a Mac without Homebrew.** A tester on macOS 26 had no Docker,
+  and preflight gave them a line to paste that could not work. On Apple Silicon it asked Docker for a folder called
+  `arm64`, which Docker calls `aarch64`, so the download stopped at a 404. It also never installed Lima, and Colima
+  does nothing without it. Now the line installs Lima and takes the Docker client from the right folder, after
+  making `/usr/local/bin`, which a new Mac may not have. Colima and Lima are pinned to one version each, so a newer
+  Colima never turns up beside an older Lima. Testers get this with the next release, because the preflight they
+  run comes from the released commit.
+
+- **25 Nov: a community node no longer calls itself a house.** Every sentence the node writes was written for a
+  house, so the Ungasan community node told its visitors "it is under this house's own heat line" and opened its
+  Wall on the house. A node whose `NODE_KIND` is `community` or `district` now says this place where it said this
+  house, in all three languages, and its Wall opens at its own size. A house reads as it did. A stranger on a parent
+  also reads a child's sensors as a home nearby, without the child's name or its kit numbers, because a kit's public
+  page says where it stands.
+
+- **25 Nov: hello needs no GitHub account.** With the Reticulum bridge running, `planetai hello` sends this node's
+  entry as a message to the programme's inbox, node #1, whose address `registry.json` now names, and prints what the
+  inbox answered: "received: a person reads it before it is listed". On node #1, `planetai hello --inbox` lists what
+  arrived and opens the pull request for the one its keeper picks, and the merge is still the approval. A node without
+  the bridge opens the pull request with `gh` as before. The bridge pin moves to fadb142, which also carries the
+  presence fix below.
+
+- **25 Nov: after an update, the hub hears the node's new version within a minute.** After `planetai update` every
+  node on the hub could hear the old version, with no id, for half an hour. The Reticulum bridge could ask the old app
+  what to announce while the new one was starting, or keep running beside a new app and not ask again. Between its
+  half-hourly announces the bridge now asks the node every minute and announces whenever the answer changed. The bridge
+  pin moves to dc7071d.
+- **25 Nov: the model that writes a fuller reading is asked five plain questions.** "Write a fuller reading" gives the
+  model what each section looks at, the region and its balance, what the land is fit for, what people need, how the
+  place behaves, the street, and nothing else about how to read. A node with a model on its own network may word a
+  section differently from before. The checks on the text it hands back are the same.
+
+- **25 Nov: one question decides whether other nodes see yours.** At the end of `planetai setup`, and in `planetai
+  reticulum`: "Let other PLANETAI nodes see this node?" They would see its name, its LXMF address and an area about
+  60 km across, never a reading, a sensor or where the house is. Yes starts the bridge, dials the Fab City hub and
+  turns presence on. No is the default in setup and asks nothing more. In `planetai reticulum` last time's answer is
+  the default, and a run with no terminal changes nothing. This replaces the hub question of 25 Nov, which left
+  presence to Set up.
+
+- **25 Nov: the Node door draws the nodes this one hears.** "The nodes around it" said a heard node was "not on this
+  map yet". Now each heard node has a row, "heard on the hub, 20 min ago, about 340 km away", with "listed" beside it
+  when the programme's list has it too, and the globe outlines its rough area, about 60 km across, never a point.
+  Presence now carries the node id, so a heard node is matched to a listed one by id, and by name only when either
+  side has none. A heard node stays on the page and reaches no cell, alert or export.
+
+- **25 Nov: nodes can hear each other through the Fab City hub.** Until now a node heard another over Reticulum only
+  if someone wired the two together by hand, so the presence every node announces reached nobody. `planetai
+  reticulum` now asks whether to dial the Fab City hub, node #1 in Bali, reached through Tailscale Funnel, with
+  nothing to open on your router. Everyone on the hub sees your node's name and LXMF address, and its rough area only
+  with presence on. Last time's answer is the default, and an update never changes it. `planetai doctor` checks the
+  hub, and the Node door's Radio row says whether the node is dialling it, or on a hub how many nodes are connected. The
+  bridge pin moves to 0794e97. docs/SPEC_hub has the plan, the steps after this one included.
+
+- **24 Nov: over Reticulum, only the people a node sends its alerts to can answer them.** The bridge took `act 3`
+  from any address that wrote to the node. On a LAN or a tailnet that was the household, but on a shared Reticulum
+  network anyone who heard the node's address could close its alerts, and each one counts in ρ. The bridge now
+  records an `act` only from a signed message sent by one of the node's alert addresses, the ones in Set up ›
+  Sharing, and anyone else gets one reply saying so. The bridge pin moves to a65ad0f, and the Reticulum steps in the
+  channels guide now add your address before you answer.
+
+- **The doctor after an update no longer says the mesh has gone quiet.** An update restarts the app, and the app
+  counts mesh packets from the moment it starts, so the doctor at the end of every update showed ✗ mesh packets
+  arriving, on node #1 a minute after its gateway had sent 200 packets. When that count is still 0, the doctor now
+  looks for mesh readings from the last hour in the database.
+
+- **`planetai update` restarts the LoRa gateway.** The gateway runs on the node's own machine, outside the containers,
+  because macOS cannot hand a USB radio to a container. An update rebuilt the containers and never touched it, so a
+  gateway kept running the radio code it started with: node #1's ran from 25 Oct to 24 Nov while that code changed
+  under it. Where `planetai radio gateway --install` set it up as a service, an update now restarts it. A node with no
+  gateway sees nothing new.
+
+- **24 Nov: the radio gateway keeps hearing the node after the broker restarts.** The gateway on the node's USB
+  subscribed to the node's alerts once, at start. After a broker restart it went on carrying readings in and never
+  sent an alert out again, and its log said nothing. It now subscribes each time it connects. `planetai radio doctor
+  --port` reads a radio back over a new connection and compares it with what it was provisioned with, setting by
+  setting; on the gateway's own port it points to the gateway's log, since the service holds that port. Step 2 of
+  `planetai radio` is `planetai meshtastic --broker`, which starts the broker and stops. Before, it waited three minutes
+  for a WiFi gateway nobody had set up yet. For a city it does not know, the WiFi wizard no longer says EU_868, and for
+  Santiago it says ANZ. The guide and the Radios page say how alerts reach the shelf radios (`planetai config set
+  MESH_ALERTS 1`), and `federate --write` names the restart the broker needs, `docker compose restart mosquitto`.
+
+- **`planetai test-alert` fires on a node that has chosen its packs.** Its rule is a pack called `_test` that lives
+  for 90 seconds. A node with a pack list in Set up skipped it because it was on no list, so the alert never came and
+  the terminal asked whether the node was up. Node #1 has a list, and that is how we found it. The test pack now runs
+  whatever the list says.
+- **23 Nov: Reticulum on a fresh node.** The bridge records an `act` with `ACT_TOKEN`, and only `planetai ui` made
+  one, so on a new node `act 3` sent from Sideband was dropped and nobody got a reply. `planetai reticulum` now gives
+  the bridge the node's token, and makes one if there is none. An address saved in Set up › Sharing › Reticulum alert
+  addresses never got an alert either, because the bridge read its own copy from `.env` when its container started.
+  Now the node sends the addresses with each alert, so the next one arrives with nothing to restart. The bridge pin
+  moves to f7840e3. rns and lxmf stay at the versions in the licence record.
+
+- **A node can forecast its own readings.** The new core pack `predict` runs a general time-series model, Chronos-2
+  or Chronos-Bolt tiny, in a container of its own, and each night forecasts today and tomorrow for the node's own
+  sensors. A day is shown in Data only while the model is closer than the last measured day repeated. A forecast is
+  never written as a reading. Apart from one line in Next days, it never leaves the node. Nothing is downloaded until you run
+  `planetai models pull`, and docs/predict has what we measured on node #1.
+- **23 Nov: the weekly report in the air index colours, with a PDF and pictures to post.** Data › Report now opens on the
+  week: a few tiles, then the places day by day in the colours of Indonesia's air index, ISPU, the scale people here
+  already know. A day the sensor was heard for under 18 hours is grey and does not count, and a bad day that is still
+  green on the index gets a thin red edge, so the count and the colour never disagree. Each place gets its daily mean
+  over the index bands, and one spike no longer flattens the hourly chart. Download the PDF prints the week on A4
+  pages. Share images makes a 1080×1350 picture per place and one comparing them, for PM2.5 and PM10, saying how bad
+  the air was that week and where, and that the sensors are not calibrated. Both are made in your browser from what a
+  visitor would see, so a room never reaches them.
+- **23 Nov: the weekly report on the node's own page.** Data › Report draws the same weekly sensor report as
+  Grafana, for anyone who opens the node, and there is nothing to sign in to. You pick the sensors from a list or by
+  typing part of a name, set the two lines, and switch between English and Bahasa Indonesia. What you chose stays in
+  the address, so a report can go to someone as a link. The page and Grafana run the same queries, so they always
+  count alike. Another screen on the network reads it once `SHARE_LEVEL` is `open`, and without the token it offers
+  the outdoor sensors only.
+- **23 Nov: a weekly sensor report in Grafana, in English and Bahasa Indonesia.** A reader of the Bali air sensors
+  asked how many days of a week were bad, how often the sensor went over a high value on those days, and whether the
+  place is stable or getting better. `planetai grafana` now brings a second dashboard that answers that for the
+  sensors you pick, with the daily and weekly medians beside the median of every outdoor sensor the node reads. You
+  set the two lines yourself; they start at 15 and 55 for PM2.5. Set up › System has a row for it, and the Grafana
+  docs page says how it counts. Nothing in it is calibrated, and it cannot tell a cleaner week from a windier one.
+
+- **22 Nov: a sensor can be corrected against a better one beside it.** If you have a cheap particle sensor a few
+  metres from a better one, name the two in Set up, under Calibrate (`CALIBRATE_PAIRS`), and the Data page shows a
+  corrected number beside the measured one, in its own Data tab, Corrections, with the line it fitted, and a small mark on the
+  sensor's row in Readings that says whether it is shown. It is a straight line fitted on the last 14 days, shown only while it has been at least a
+  tenth closer to the better sensor on days the line never saw, so the first one takes two to three weeks, and a shown
+  row says when it was last checked. A number from an hour more than 3 hours old says which hour. It stays 7 days
+  after the better sensor goes quiet. A sensor stuck on one value for 24 hourly readings in a row stops counting
+  from the hour it froze, and the row says which one is stuck. The pack is off until you name a pair and stores nothing but that setting. The
+  node keeps storing, alerting on and sharing the measured number, so no rule, alert, cell, export or parent sees a
+  corrected one. In Bali Air Dispatch, `BAD_INCLUDE` keeps a public station at any distance, for a sensor you put
+  beside it, and `planetai run nearby stations` lists it as included.
+
+  It has run on two of our nodes with one pair of our own sensors. No pair has had a public station on one side, so
+  that half is tested on fixtures only. We have not tried a reference instrument, two units of one model side by side or a full wet
+  season, and only PM2.5 was tested. The stuck rule was tried on made-up hours only. Everything we know comes from Smart Citizen's history of our own sensors in Bali,
+  HM-3301 and PMS5003 against a SEN5X. We picked the tenth after looking at those days, so they do not test it
+  independently. [Corrections](docs/site/calibrate.md) has the numbers.
+
+- **22 Nov: the rooms stay in the house.** A node with a parent used to send the hourly means of every sensor it
+  holds, rooms included. Now it sends its outdoor sensors, and the rooms go only if you set `PARENT_INDOOR=on` in
+  Set up › Sharing. The alerts a room raises follow the same switch. None of our nodes has a parent yet, so
+  nothing that was travelling stops.
+
 ## v0.92.0 — 2026-11-19 — A node and its place
 
 Most of this release is about the place around the node. Place has a page of its own now, layered as what the ground
@@ -1095,8 +1401,8 @@ together, so if something looks off after you update, tell me what you saw and o
   capture.
 - **Rooms in the household's words.** Set up › Rooms names the room each of the home's sensors is in, and the node
   makes that the sensor's name in the database (schema 0.61, a trigger on `sensors`), whatever a poll or a pack writes
-  after. Every alert, the report, the stats and the pages then say "Kids", not "K ROOM - BAYU HOLES" (Tomas, 14 Oct:
-  node #1's K, L and S are Kids, Living Room and Studio). The platform's name is kept in `source_name`; the Wall never
+  after. Every alert, the report, the stats and the pages then say "Kids", not "Sensor 3" (Tomas, 14 Oct).
+  The platform's name is kept in `source_name`; the Wall never
   shows a room; a reader without a token never sees which room is which. `PATCH /sensors/{sid}`, admin.
 
 - **The report tells what was sent.** On `ALERT_ENGINE=events` the heat and air rules still record alerts that
@@ -1115,7 +1421,7 @@ together, so if something looks off after you update, tell me what you saw and o
   counted every alerts row, including the ones the event engine records and never sends; `/issues` now carries
   `events.sent_24h`, what was sent, and the door shows that. (6) Place's land-change and Index rows said the pack had
   nothing while node #1 held 6 of 20 Index values and nine years compared; they now say how many and where they are
-  drawn. (7) The Wall printed `stale` always, and the names of the house's sensors ("K ROOM - BAYU HOLES") and an
+  drawn. (7) The Wall printed `stale` always, and the names of the house's sensors ("Sensor 3") and an
   alert's text naming the room; it now says `stale` only when the last poll is over 15 minutes old, and names nothing:
   inside, outside, a public station by its distance, an ask in the engine's words. (8) Pressure is stored in kPa and
   `/issues` called it hPa, so Data read "99.8 hPa" beside the model's 996; it says kPa. (9) The household form shared
@@ -3790,7 +4096,7 @@ of its own.
 ### what fired wrongly, and what each rule asks now
 
 - **`channel_dead` fired at dusk on every kit with a light channel.** It asked for six flat hourly buckets out of
-  the last 24 with the latest one flat too. Ungasan Kit's light channel reads 0 from dusk to dawn — eleven flat
+  the last 24 with the latest one flat too. Sensor 5's light channel reads 0 from dusk to dawn — eleven flat
   hours, ending in the latest bucket — so it matched every evening, as often as its 12-hour cooldown allowed. Any
   channel with a legitimate floor (light, uv, rain, noise) or a steady indoor value tripped it. It now needs a
   whole day: all 24 of the last day's hourly buckets present and flat, none of them moving, while another ambient
@@ -5038,4 +5344,4 @@ Fixes from the first live install at Fab Lab Bali, and the first two asks from t
 
 ## v0.1 — 2026-09-02
 
-First running node. Smart Citizen 19880 + Bali Air Dispatch → Postgres → five SQL rules → Telegram. `GET /cells` (fci-cells-v0), `POST /actions` (ρ). Node #1: "Bayu 2 – Indoor", Kuta Selatan.
+First running node. Smart Citizen 19880 + Bali Air Dispatch → Postgres → five SQL rules → Telegram. `GET /cells` (fci-cells-v0), `POST /actions` (ρ). Node #1: "Sensor 3", Kuta Selatan.

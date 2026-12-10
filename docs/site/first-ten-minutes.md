@@ -1,10 +1,14 @@
 # First ten minutes
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The install ends with a node that reads your place and has nobody to tell. In the next ten minutes you add the
 rest of the loop: a channel to your phone, one alert that goes all the way through, a person's answer recorded
 against it, and the first value of [ρ](rho.md), the share of act-level alerts somebody answered. After that the
 node can measure whether anybody acted on what it said, which only this layer can do.
+
+> **Note.** This is the path of a private node, a home or a business. A community node, which you choose at install,
+> asks nobody to act: `planetai act` and the answer in step 4 are refused there (HTTP 409), and its people follow it
+> through the bot's [feeds](feeds.md). Steps 1, 2 and 5 are the same.
 
 ## 1. See that it is reading
 

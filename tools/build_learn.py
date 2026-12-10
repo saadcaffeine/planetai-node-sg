@@ -140,7 +140,7 @@ MARKS = [
      "this node is in the ledger below, and the plan base makes none. What the node itself sends "
      "upward, and to whom, is on the Network view."),
     ("forecast", "Context, not a prediction", "packs-reference.md", "forecast",
-     "Official and model weather for this point", "it never sends an alert.",
+     "Official and model weather for this point", "it never sends a household an alert.",
      "The card is drawn from GET /forecast: the wind and the rain for the hours ahead, and a "
      "forecast point more than 10 km from the node is said to be another place. Next days on Now draws "
      "its 72 hours. Nothing on this card can raise an alert."),
@@ -226,7 +226,7 @@ MARKS = [
      "The counts here are GET /sources, read the first time somebody opens Network: what the pinned "
      "registry lists for this place, how many entries have code on this node, and the places to make "
      "things and the designs to build. `planetai sources` prints the same list."),
-    ("presence", "A coarse cell, and never finer", "channels.md", "Reticulum, LXMF",
+    ("presence", "A coarse cell, and never finer", "reticulum.md", "Presence",
      "Presence is separate and off by default", "so an exact place never leaves.",
      "The cell drawn here is the one this node would announce, and its area is the whole of what a "
      "stranger on the radio learns. GET /presence answers with enabled false until "
@@ -309,7 +309,7 @@ MARKS = [
      "The rows are drawn from GET /forecast, asked when Now is drawn and kept for 30 minutes. Press a row for its 72 hours "
      "against the line. These are models: nothing on this part asks you to act or sends a message."),
     ("now-around", "The stations around the house", "dashboard.md", "Now",
-     "**The air around it**, under Around the house", "the distance rings and cells.",
+     "**The air around it**, under Around the house", "or \"The water around it\".",
      "Press a station to open its readings in Data. Without WebGL the map is drawn as a rose of "
      "bearings and distances instead."),
     ("now-things", "What this home keeps", "dashboard.md", "Now",
@@ -336,6 +336,10 @@ MARKS = [
      "In the middle is the map", "the dark one.",
      "Every distance on this door is measured by the node from its own point. Without the token the "
      "house's marks say withheld, because together they would place the house."),
+    ("place-territory", "The territory", "place.md", "The territory",
+     "On a community node the map opens", "never its point.",
+     "The ground a community node covers, cell by cell: its own, the homes that send to it, the stations and "
+     "the mesh, and the cells read in the last day. What stands outside is not drawn."),
     ("place-tools", "The tools", "place.md", "The tools",
      "**Tools**, beside the ask line", "15 km rings from the node's point.",
      "The tools that run on this node today, and the ones still to come, marked not yet. Rings and "
@@ -356,6 +360,13 @@ MARKS = [
      "A\npoll older than 15 minutes", "to finish setting up.",
      "The verdict is the node's own check of its last poll, its loop and its sensors. Under it, the "
      "version, how long it has run and the cell it stands in."),
+    ("node-network", "What it takes in and what it serves", "dashboard.md", "Node",
+     "on a community node only", "arrows pointing out.",
+     "A community node's network: what reaches it on the left and what it serves on the right. A dashed line "
+     "carries nothing yet."),
+    ("node-ledger", "Comes in, it serves", "dashboard.md", "Node",
+     "the same as rows under the drawing", "says not counted yet",
+     "The drawing's counts as rows. Readings need the token; what the node does not count yet says so."),
     ("node-flow", "What comes in, what goes out", "dashboard.md", "Node",
      "the node as a hexagon", "Drawn vertically under 700 px",
      "Your sources come in on one side and what leaves goes out on the other, at their real rate. Raw "
@@ -376,6 +387,10 @@ MARKS = [
      "the nodes listed and heard by radio", "third of the screen high",
      "Each listed node lights its own coarse cell on the planet's grid, with a line from this node to "
      "every other node that has a point."),
+    ("node-reticulum", "Reticulum", "reticulum.md", "What it does on a node today",
+     "**An address.**", "Reticulum alert\n  addresses.",
+     "The address to write to from Sideband, whether this node dials the Fab City hub, how many nodes it hears, "
+     "where its alerts go and what it answers. All of it is read from GET /health's reticulum."),
     ("node-running", "Running", "dashboard.md", "Node",
      "the version and schema, how long since the restart", "and the mesh in the house",
      "The version, the uptime and the readings since the last restart, then the processor, memory and "
@@ -406,6 +421,14 @@ MARKS = [
     ("data-models", "Models and satellite", "dashboard.md", "Data",
      "one table: a row per value", "its unit",
      "A model is partial whatever its quality, so these values sit apart from what the house measures."),
+    ("data-predict", "Its own readings, forecast", "dashboard.md", "Data",
+     "With the `predict` pack on", "the row says why.",
+     "A forecast is not a reading and is drawn apart from them. It comes from a general model, not adapted here, "
+     "and a day appears only once the model has been closer than yesterday repeated."),
+    ("data-calibrate", "Corrections", "dashboard.md", "Data",
+     "**Corrections**, a tab of its own", "why it is not shown.",
+     "A sensor a keeper names beside a better one is corrected against it, on this page only, and only while the "
+     "corrected number has been at least a tenth closer on days the line never saw."),
     ("data-images", "Images", "dashboard.md", "Data",
      "**Images**, newest first", "to edit, confirm or delete.",
      "The pictures stay on this node, cleaned of EXIF and GPS. What the image model saw counts only once "
@@ -636,6 +659,9 @@ QUESTIONS = {
     'place-layers': {"en": ['Which layer shows the public air stations?', 'Where does the street map come from?'],
         "id": ['Lapisan mana yang menampilkan stasiun udara publik?', 'Dari mana peta jalan ini berasal?'],
         "es": ['¿Qué capa muestra las estaciones públicas de aire?', '¿De dónde sale el mapa de calles?']},
+    'place-territory': {"en": ['Which cells of our territory have no reading?', 'Which homes send to this node?'],
+        "id": ['Sel mana di wilayah kami yang belum ada bacaan?', 'Rumah mana yang mengirim ke node ini?'],
+        "es": ['¿Qué celdas de nuestro territorio no tienen lectura?', '¿Qué casas envían a este nodo?']},
     'place-map': {"en": ['How far is the nearest station from our house?', 'Why are some marks hidden?'],
         "id": ['Seberapa jauh stasiun terdekat dari rumah kami?', 'Mengapa beberapa tanda disembunyikan?'],
         "es": ['¿A qué distancia de casa está la estación más cercana?', '¿Por qué algunas marcas están ocultas?']},
@@ -654,6 +680,12 @@ QUESTIONS = {
     'node-verdict': {"en": ['Is the node working properly?', 'Which sensor has gone quiet?'],
         "id": ['Apakah node bekerja dengan baik?', 'Sensor mana yang berhenti mengirim data?'],
         "es": ['¿Está funcionando bien el nodo?', '¿Qué sensor ha dejado de enviar datos?']},
+    'node-network': {"en": ['Which homes send to this node?', 'What does this node serve?'],
+        "id": ['Rumah mana yang mengirim ke node ini?', 'Apa yang dilayani node ini?'],
+        "es": ['¿Qué casas envían a este nodo?', '¿Qué sirve este nodo?']},
+    'node-ledger': {"en": ['How many readings came in today?', 'Why is something not counted yet?'],
+        "id": ['Berapa banyak bacaan yang masuk hari ini?', 'Mengapa ada yang belum dihitung?'],
+        "es": ['¿Cuántas lecturas llegaron hoy?', '¿Por qué algo no se cuenta todavía?']},
     'node-flow': {"en": ['What does this node send out, and to whom?', 'Where do our readings come from?'],
         "id": ['Apa yang dikirim node ini keluar, dan kepada siapa?', 'Dari mana bacaan kami berasal?'],
         "es": ['¿Qué envía este nodo hacia fuera, y a quién?', '¿De dónde vienen nuestras lecturas?']},
@@ -669,6 +701,9 @@ QUESTIONS = {
     'node-globe': {"en": ['Where are the other nodes in the world?', 'Why is our place shown as such a big cell?'],
         "id": ['Di mana saja node lain di dunia?', 'Mengapa tempat kami ditampilkan sebagai sel yang begitu besar?'],
         "es": ['¿Dónde están los otros nodos en el mundo?', '¿Por qué nuestro lugar aparece como una celda tan grande?']},
+    'node-reticulum': {"en": ['How do I get this node’s alerts on my phone?', 'Which nodes can hear this one?'],
+        "id": ['Bagaimana saya menerima peringatan node ini di ponsel?', 'Node mana yang bisa mendengar node ini?'],
+        "es": ['¿Cómo recibo las alertas de este nodo en el teléfono?', '¿Qué nodos pueden oír a este?']},
     'node-running': {"en": ['How long will the disk last?', 'Is the machine working too hard?'],
         "id": ['Berapa lama lagi ruang disk-nya cukup?', 'Apakah mesinnya bekerja terlalu berat?'],
         "es": ['¿Cuánto le queda al disco?', '¿La máquina está trabajando al límite?']},
@@ -693,6 +728,12 @@ QUESTIONS = {
     'data-models': {"en": ['What does the forecast say for here?', 'How is a model different from a sensor?'],
         "id": ['Apa kata prakiraan untuk tempat ini?', 'Apa bedanya model dengan sensor?'],
         "es": ['¿Qué dice el pronóstico para aquí?', '¿En qué se diferencia un modelo de un sensor?']},
+    'data-predict': {"en": ['Will the air be better or worse tomorrow?', 'Why is a day not shown for some series?'],
+        "id": ['Apakah udara besok lebih baik atau lebih buruk?', 'Mengapa sebuah hari tidak ditampilkan untuk sebagian deret?'],
+        "es": ['¿El aire estará mejor o peor mañana?', '¿Por qué no se muestra un día en algunas series?']},
+    'data-calibrate': {"en": ['Why does this sensor show two numbers?', 'Why is the corrected number gone?'],
+        "id": ['Mengapa sensor ini menampilkan dua angka?', 'Mengapa angka yang dikoreksi hilang?'],
+        "es": ['¿Por qué este sensor muestra dos números?', '¿Por qué desapareció el número corregido?']},
     'data-images': {"en": ['What did the image model see in our photos?', 'How do I confirm what a photo shows?'],
         "id": ['Apa yang dilihat model gambar di foto-foto kami?', 'Bagaimana cara memastikan isi sebuah foto?'],
         "es": ['¿Qué vio el modelo de imágenes en nuestras fotos?', '¿Cómo confirmo lo que muestra una foto?']},

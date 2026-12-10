@@ -46,6 +46,7 @@
 
 # ---------------------------------------------------------------- daily: how well do the three layers agree?
 - id: agreement
+  community: false        # about rooms; a community node never speaks of them
   level: info
   cooldown_minutes: 1440
   sql: |
@@ -61,7 +62,8 @@
       FROM readings WHERE sensor_id = 'cams-point' AND metric = 'pm25_model' AND ts > now() - interval '7 days'
       GROUP BY 1),
     j AS (SELECT h.*, m.model FROM h LEFT JOIN m USING (bucket))
-    SELECT 'node' AS sensor_id,
+    -- an indoor sensor's id, not 'node': the text is read from the rooms, so what hides a room hides it too
+    SELECT (SELECT min(sensor_id) FROM sensors WHERE local AND indoor) AS sensor_id,
            count(indoor) AS hours,
            round(corr(indoor, outdoor)::numeric, 2)  AS r_in_out,
            round(corr(outdoor, model)::numeric, 2)   AS r_out_model,
@@ -105,3 +107,7 @@
     en: "🕐 Your street has a rhythm.\n\nThis week the outside air was worst around {worst_hr}:00 and cleanest around {best_hr}:00. The street was loudest around {quiet_hr}:00, a different hour entirely. Burning after dark fits that pattern.\n\n👉 If you air the house, {best_hr}:00 is the hour."
     id: "🕐 Jalan Anda punya ritme.\n\nMinggu ini udara luar terburuk sekitar pukul {worst_hr}:00 dan terbersih sekitar pukul {best_hr}:00. Jalan paling ramai sekitar pukul {quiet_hr}:00, jam yang sama sekali berbeda. Pembakaran setelah gelap cocok dengan pola ini.\n\n👉 Kalau ingin membuka rumah, pukul {best_hr}:00 waktunya."
     es: "🕐 Tu calle tiene un ritmo.\n\nEsta semana el aire de fuera estuvo peor hacia las {worst_hr}:00 y más limpio hacia las {best_hr}:00. La calle tuvo su hora más ruidosa hacia las {quiet_hr}:00, una hora completamente distinta. Las quemas de después del anochecer encajan con ese patrón.\n\n👉 Si ventilas la casa, la hora es las {best_hr}:00."
+  community:                # said by a community node, to a place, never to a household
+    en: "🕐 The street here has a rhythm.\n\nThis week the air was worst around {worst_hr}:00 and cleanest around {best_hr}:00. The street was loudest around {quiet_hr}:00, a different hour entirely. Burning after dark fits that pattern.\n\n👉 {best_hr}:00 is the hour to open up."
+    id: "🕐 Jalan di sini punya ritme.\n\nMinggu ini udara terburuk sekitar pukul {worst_hr}:00 dan terbersih sekitar pukul {best_hr}:00. Jalan paling ramai sekitar pukul {quiet_hr}:00, jam yang sama sekali berbeda. Pembakaran setelah gelap cocok dengan pola ini.\n\n👉 Pukul {best_hr}:00 waktunya membuka jendela."
+    es: "🕐 La calle aquí tiene un ritmo.\n\nEsta semana el aire estuvo peor hacia las {worst_hr}:00 y más limpio hacia las {best_hr}:00. La calle tuvo su hora más ruidosa hacia las {quiet_hr}:00, otra hora distinta. Las quemas de después del anochecer encajan con ese patrón.\n\n👉 Las {best_hr}:00 es la hora de abrir."

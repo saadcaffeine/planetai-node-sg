@@ -1,5 +1,5 @@
 # PLANETAI Node. Spec v0.1
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Two containers by default. `ARCHITECTURE.md` is the whole system; this document is the node. Everything here is
 either a contract that must survive rewrites, or a retired piece with the condition that brings it back.
@@ -24,11 +24,13 @@ These are what any node has to share with node #1 to work with it. They are chea
 
 **Up-link.** Child → parent is `POST /aggregates {schema, node, scale, rows:[{bucket, sensor_id, metric, mean, min, max, n, indoor}]}`, hourly. Raw never travels it, and neither does a peer or a model: only custody rows go up. The parent stores rows as `<child>/<sensor_id>` with `sensors.cadence = 'PT1H'`, the metric under its own name, and a later push of the same hour replaces the earlier mean. Every push is signed with the child's own Ed25519 key, and the parent pins the child's name to that key on first contact (`docs/SPEC_identity.md`).
 
-**Registry.** `registry.json` in this repo. Fields: name, scale, operator, place, lat, lon, cell, sources, parent, since, contact, and `id` and `key` for a node that has its own key. Adding a node is a PR. Approval is a merge.
+**Registry.** `registry.json` in this repo. Fields: name, scale, operator, place, lat, lon, cell, sources, parent, since, contact, and `id` and `key` for a node that has its own key. Adding a node is a PR, or `planetai hello` over Reticulum to the programme's inbox, which `registry.json` names. Approval is a merge.
 
 **Cells.** `fci-cells-v0`: `{city, cell:"Pillar|Scale", value, unit, source, observed_at, state}`. Exactly the `FCI Observations` row. `state` is never upgraded by aggregation.
 
 **Actions.** `{alert_id, stage: acknowledged|decided|acted, actor, note}`, and `choice` when a pack's rule asked with buttons: the button's `value`, which sets the stage, one row per person. ρ is computed from these against `alerts`; `decided` enters no ρ, and `measured` is derived by the node, never posted. An alert event's answer is `{event_id, stage: acknowledged|acted|dismissed, actor, note}` instead (`docs/SPEC_alerts.md`): one row with no `alert_id`, which no ρ query reads. This is the only place ρ can be measured, so this table is the Index's instrument, not an app feature.
+
+**Role.** `NODE_KIND` in `.env` says what the node is for: private, for a home or a business, or community, for a neighbourhood (`district` reads as community). It is chosen at install and changed with `planetai role`. A community node shows no indoor sensor to a reader without a token and asks nobody to act, so `POST /actions` refuses an answer on it.
 
 **Scale vocabulary.** `community | city | region | bioregion | planet`: the Full Stack Metrics Framework's scales. A node has one. It's metadata, not code.
 
@@ -37,7 +39,7 @@ These are what any node has to share with node #1 to work with it. They are chea
 | | |
 |---|---|
 | `db` | `imresamu/postgis:16-3.4-alpine` (Postgres 16 and PostGIS 3.4, for amd64 and arm64). Bound to localhost. Volume `db`. Nightly `pg_dump` via `backup.sh`. |
-| `app` | Python 3.12. Fifteen timer threads (poll, rules, the hourly table behind `readings_1h`, the hourly refresh of the usual-for-the-hour view, the aggregates and events pushes, the push of shared Place maps, the daily count of what was drawn, the release check, the read of the wild packs' list, the read of the programme's node list, the six-hourly copy of the sensors' firmware, GBIF's invasive-species checklist and its records nearby, which run only while the eyes pack is on, and the daily learnings and diary), a sixteenth for Reticulum when it is on and two more for MQTT when a broker is set, + FastAPI on :8080. `app/main.py` is ~2,400 lines, with route groups in `app/basemap.py`, `geo.py`, `cells.py`, `maps.py`, `reading.py`, `area.py`, `wall.py`, `machine.py`, `household.py` and `presence.py`, and a pack's routes in its own `routes.py`. |
+| `app` | Python 3.12. Fifteen timer threads (poll, rules, the hourly table behind `readings_1h`, the hourly refresh of the usual-for-the-hour view, the aggregates and events pushes, the push of shared Place maps, the daily count of what was drawn, the release check, the read of the wild packs' list, the read of the programme's node list, the six-hourly copy of the sensors' firmware, GBIF's invasive-species checklist and its records nearby, which run only while the eyes pack is on, and the daily learnings and diary), a sixteenth for Reticulum when it is on, two more on a community node for its subscribers' feeds (the send pass and the weekly message) and two more for MQTT when a broker is set, + FastAPI on :8080. `app/main.py` is ~2,800 lines, with route groups in `app/basemap.py`, `geo.py`, `cells.py`, `maps.py`, `reading.py`, `area.py`, `wall.py`, `machine.py`, `household.py` and `presence.py`, and a pack's routes in its own `routes.py`. |
 
 `GET /health /sensors /readings /stats /alerts /aggregates /cells /rho` · `POST /aggregates` (parent) · `POST /actions` (ρ) · `POST /readings` (downstream contributors, admin token).
 
@@ -84,7 +86,7 @@ stays readable.
 | **Headscale** (self-hosted control plane) | a partner's governance requires no third-party coordinator, or the free tier is exceeded | swap the login server; nothing else changes |
 | **MQTT broker** | ~~the first sensor that publishes~~ **fired, shipped** | `mqtt` profile; `planetai meshtastic`; `msh/#` and `planetai/sensors/#` |
 | **Reticulum** bridge (LXMF inbox/outbox) | **shipped**: `planetai reticulum`, TCP today, RNode a config block | `reticulum` profile, built on the node from [fabcity/planetai-reticulum](https://github.com/fabcity/planetai-reticulum) at the commit `RETICULUM_REF` pins |
-| **Reticulum** node-to-node data transport | a district and a community node with no internet between them | Transport-enabled node + store-and-forward; see `docs/NETWORKING.md §3` |
+| **Reticulum** node-to-node data transport | a district and a community node with no internet between them | Transport-enabled node + store-and-forward; see the Reticulum section of `docs/NETWORKING.md` |
 | **Node registry service** | `registry.json` PRs stop scaling: roughly 30 nodes or a second operator org | FastAPI + SQLite, human approval. The Ed25519 identity half shipped in v0.92.0: each node signs its pushes and the parent pins its key (`docs/SPEC_identity.md`) |
 | **Federated learning (Flower)** | a model exists whose parameters can't be averaged by the hourly push, *and* the sovereignty claim is being examined by someone outside the team | self-hosted SuperLink at the district, SuperNodes at hubs; FedAvg first, FedProx when climates diverge |
 | **Local LLM (Ollama)** | ~~someone asks the node a question the alert doesn't answer~~ **fired, shipped**: `planetai agent local` | a `/brief` endpoint that turns 24h stats into a paragraph in the local language |

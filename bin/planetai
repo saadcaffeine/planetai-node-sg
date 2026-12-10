@@ -14,13 +14,14 @@
 #   planetai config get KEY one setting, and whether .env is being ignored for it
 #   planetai config set KEY VALUE   change one; the node has it within 20 s
 #   planetai config edit    the raw .env in an editor, as before
+#   planetai role           private or community: what this node is for; `role community|private [--yes]` changes it, with a backup first
 #   planetai report         write and send one now; `report last` shows the last one
 #   planetai report every 6 hours between reports: 3, 4, 6, 8, 12 or 24
 #   planetai report at 6   the local hour the rhythm starts from
 #   planetai report level   what interrupts you between reports: act | warn | info
 #   planetai act <id>       your note on what you did about alert <id>
 #   planetai mesh           join the tailnet: reach this node from anywhere, no open ports
-#   planetai meshtastic     LoRa sensors and alerts via a gateway radio (sets up the broker, prints gateway settings)
+#   planetai meshtastic     LoRa sensors and alerts via a gateway radio (sets up the broker, prints gateway settings; --broker: only the broker)
 #   planetai broker         a DIY node publishing straight to this node (sets up the broker, prints the portal values)
 #   planetai radio          LoRa radios: provision by role, the node as their USB gateway, federate nodes (tools/radio.py)
 #   planetai reticulum      give the node an LXMF address: encrypted messaging over TCP or LoRa (RNode)
@@ -29,6 +30,9 @@
 #   planetai packs add <id>  a wild pack from fabcity/planetai-wild-packs; or <owner>/<repo>[/<folder>][@<ref>] from GitHub
 #   planetai packs cron     let Install on the dashboard's Set up › Packs reach this machine (`packs pending` runs it)
 #   planetai place          the Fab City Index place this node belongs to: suggests the nearest; `place <slug>` sets it, `place none` clears it
+#   planetai models         the forecast models predict can run, their size and licence, and which one is on
+#   planetai models pull <name> [--yes]   fetch one (the only time a node downloads weights), turn the pack on
+#   planetai models rm <name>   delete its weights; if it was the one running, predict goes off
 #   planetai ui             the dashboard: where it is, and the token that unlocks its settings pages
 #   planetai storage        where the data lives, where backups and copies go, exports, IPFS; `set` to change
 #   planetai backup         dump + export + copy now, instead of waiting for 03:17
@@ -42,7 +46,8 @@
 #   planetai cells           the Index cells this node fills, with provenance (--json)
 #   planetai snapshot        one JSON of everything the node answers, for a design round or a bug report (--out FILE)
 #   planetai geocode <place> what the setup wizard would find for a place name
-#   planetai hello          list this node on every node's map: shows what goes public, then opens the pull request (--remove)
+#   planetai hello          list this node on every node's map: shows what goes public, then sends it to the programme's
+#                           inbox over Reticulum, or opens the pull request with gh (--remove; --inbox on the inbox's node)
 #   planetai children       on a parent: the nodes pushing to it, each pinned to its key; `children forget <name>` after one lost its key
 #   planetai version         the version this folder is at
 #   planetai remove         take this node off the machine; asks twice. --keep-data keeps the readings
@@ -127,6 +132,9 @@ ask() { # ask VAR "prompt" "default"
   printf -v "$v" '%s' "${a:-$d}"
 }
 confirm() { local a=""; printf '%s%s%s %s[Y/n]%s ' "$B" "$1" "$N" "$D" "$N"; read -r a </dev/tty 2>/dev/null || true; [[ -z "$a" || "$a" =~ ^[Yy] ]]; }   # a="" not `local a`: with no tty, read fails and set -u would say "a: unbound variable"
+# confirm, for what goes public: with no terminal to answer from, nobody said yes, so nothing is sent (a script ran
+# `planetai hello` and sent the entry on confirm's empty answer, 28 Nov 2026)
+confirm_said() { { : </dev/tty; } 2>/dev/null || { printf '%s%s%s no terminal to answer from\n' "$B" "$1" "$N"; return 1; }; confirm "$1"; }
 choose() { # choose VAR "prompt" opt1 opt2 ...
   local v="$1" p="$2"; shift 2; local i=1 a
   printf '%s%s%s\n' "$B" "$p" "$N"
@@ -154,7 +162,15 @@ envset() { # idempotent upsert
   else echo "${k}=${v}" >> .env; fi
 }
 port() { local p; p="$(envget APP_PORT)"; echo "${p:-8080}"; }
-mesh_packets() { api /health | json 'print(d.get("mesh",{}).get("packets",0))' 2>/dev/null || echo 0; }
+# /health counts packets since the app started, and an update restarts the app, so the doctor at the end of every
+# update read ✗ on a gateway that had uplinked 200 a minute before (node #1, 24 Nov 2026). Until a new packet
+# comes, the last hour's mesh readings in the database answer for it.
+mesh_packets() {
+  local n; n="$(api /health | json 'print(d.get("mesh",{}).get("packets",0))' 2>/dev/null)"
+  [[ "${n:-0}" -gt 0 ]] && { echo "$n"; return; }
+  n="$(docker compose exec -T db psql -tAqU planetai -c "SELECT count(*) FROM readings r JOIN sensors s USING (sensor_id) WHERE s.source='meshtastic' AND r.ts > now() - interval '1 hour'" planetai </dev/null 2>/dev/null | tr -d '[:space:]')" || n=
+  echo "${n:-0}"
+}
 # The CLI runs on the node's own machine, but the container sees the Docker bridge gateway, not loopback, so
 # SHARE_LEVEL judges it like any LAN client and at the default (`off`) refuses everything but /health. The
 # node's own command line carries the node's own token; that is what it is for.
@@ -518,9 +534,16 @@ finish_setup() {
   spin "starting with your settings" docker compose up -d --force-recreate app || fail "the app container did not restart with your settings"
   spin "waiting for the first answer" bash -c 'for i in $(seq 1 30); do curl -sf "http://localhost:$(grep ^APP_PORT= .env | cut -d= -f2 | sed "s/[[:space:]]*#.*$//" | tr -d " " || echo 8080)/health" >/dev/null && exit 0; sleep 1; done; exit 1' || true
   api /health >/dev/null || fail "the node is not answering on port $(port). Look at: planetai logs"
+  case "$(envget NODE_KIND)" in community|district) apply_role_defaults community defaults;; *) apply_role_defaults private defaults;; esac
   [[ -z "$(envget INDEX_PLACE)" ]] || packs_switch_on index     # a re-run on a node whose packs were chosen in Set up
   cmd_doctor quiet || true
   [[ -f out/ground/vector.mbtiles ]] || offer_map
+  # the one question about being seen (docs/SPEC_hub.md §8): no is the default and asks nothing more
+  if ( : </dev/tty ) 2>/dev/null; then
+    local see=""; echo; echo "  ${B}Let other PLANETAI nodes see this node?${N}"; echo "$SEE_WHY"
+    ask see "  Turn it on? (y/n)" "n"
+    [[ "$see" =~ ^[Yy] ]] && SEE=y cmd_reticulum
+  fi
   what_next
 }
 
@@ -680,9 +703,15 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
   case ",$(envget COMPOSE_PROFILES)," in *,mqtt,*)
     # bash's own /dev/tcp, not nc: Arch (Omarchy) ships without nc, and the check read red with the broker up (15 Nov 2026)
     chk "broker up :1883"        "bash -c 'exec 3<>/dev/tcp/127.0.0.1/1883'"            "planetai logs mosquitto"
-    chk "mesh packets arriving"  "[ \$(mesh_packets) -gt 0 ]"                              "gateway not uplinking yet: planetai meshtastic prints the settings";; esac
+    chk "mesh packets arriving"  "[ \$(mesh_packets) -gt 0 ]"                              "gateway not uplinking yet: planetai radio names the next step";; esac
   case ",$(envget COMPOSE_PROFILES)," in *,reticulum,*)
-    chk "reticulum bridge up"    "curl -sf localhost:4243/health"                       "planetai logs reticulum";; esac
+    chk "reticulum bridge up"    "curl -sf localhost:4243/health"                       "planetai logs reticulum"
+    if reticulum_hub_on config/reticulum/config; then chk "dialling the Fab City hub" "[ \"\$(hub_up)\" = 1 ]" "the hub did not answer: planetai logs reticulum"
+    # presence on, no hub block and not a hub itself: it announces to nobody, and every other check is green (ungasan-home, 28 Nov 2026)
+    elif presence_unheard config/reticulum/config; then
+      chk "dialling the Fab City hub" "false" "presence is on but this node dials no hub, so nobody hears it: planetai reticulum, and answer yes"; fi;; esac
+  case ",$(envget COMPOSE_PROFILES)," in *,models,*)
+    chk "forecast model $(envget PREDICT_MODEL | sed 's/^$/not set/') running"  "[ -n \"\$(docker compose ps --status running -q models)\" ]"   "planetai models pull <name>, or planetai logs models";; esac
   if [[ $JSON -eq 1 ]]; then
     printf '{"ok":%s,"checks":[%s],"sources":%s}\n' "$([[ $ok -eq 1 ]] && echo true || echo false)" "${rows%,}" "$(doctor_sources json || echo null)"
     return $(( 1 - ok )); fi
@@ -835,6 +864,10 @@ Y
     en: "Test alert from your node. If you can read this, the whole path works: rule to message to you. Record it with \`planetai act <id>\`."
     id: "Alert uji dari node Anda. Jika Anda membaca ini, seluruh jalur berfungsi. Catat dengan \`planetai act <id>\`."
     es: "Aviso de prueba de tu nodo. Si lees esto, todo el camino funciona: de la regla al mensaje y hasta ti. Regístralo con \`planetai act <id>\`."
+  community:
+    en: "Test alert from the node. If you can read this, the whole path works: rule to message to you."
+    id: "Alert uji dari node. Jika Anda membaca ini, seluruh jalur berfungsi."
+    es: "Aviso de prueba del nodo. Si lees esto, todo el camino funciona: de la regla al mensaje y hasta ti."
 Y
   echo "  A rule that always fires has been added. The node checks rules every minute."
   printf '  Waiting'
@@ -1002,15 +1035,24 @@ broker_ensure() {
 }
 
 cmd_meshtastic() {
+  # --broker: the broker and its user, nothing else. It is step 2 of `planetai radio`, where no gateway exists yet:
+  # the wizard below waited three minutes for one and then blamed its JSON setting (24 Nov 2026).
+  if [[ "${1:-}" == "--broker" ]]; then
+    step "This node's broker"; broker_ensure
+    say "the broker is up on port 1883, user planetai. Next step:  planetai radio"; return
+  fi
   step "Meshtastic"
   echo "  A LoRa mesh reaches sensors and phones where there is no WiFi. One radio with WiFi is the gateway: it"
   echo "  uplinks the mesh to a broker on this node, and can send alerts back out. This sets the node side up and"
-  echo "  tells you exactly what to type into the gateway."
+  echo "  tells you exactly what to type into the gateway. A radio on this machine's USB can be the gateway"
+  echo "  instead, with no WiFi on it:  planetai radio"
   echo
   broker_ensure
   local user="planetai" pass; pass="$(envget MQTT_PASS)"
   local ip; ip="$(lan_ip)"; [[ -n "$ip" ]] || ip="<this machine LAN IP>"
-  local region="EU_868"; case "$(envget NODE_CITY)" in bali) region="SG_923 (AS923, the band Indonesia allocates)";; boston) region="US";; santiago) region="LORA_24 or check local allocation";; esac
+  # the same table as tools/radio.py CITY_REGION; a city it does not list is asked about, never given EU_868
+  local region="the band your country allows; nothing is guessed, a radio on another country's band is illegal there"
+  case "$(envget NODE_CITY)" in bali) region="SG_923 (AS923, the band Indonesia allocates)";; menorca|barcelona) region="EU_868";; boston) region="US";; santiago) region="ANZ";; esac
   step "Now the gateway radio (the ESP32 one), in the Meshtastic app"
   cat <<T
    Radio configuration
@@ -1093,7 +1135,52 @@ T
 # curl and tar at one pinned commit, and builds the image itself; Fab City publishes no image with rns in it.
 # Moving the pin is its own PR, after reading rns's and lxmf's LICENSE at the versions that commit installs.
 RETICULUM_REPO="fabcity/planetai-reticulum"
-RETICULUM_REF="b84c24f374faabc984d4e726ba616f2d7e8b8a1a"
+RETICULUM_REF="744309e562adf0b2164aae4efbb9b47481517745"
+# The Fab City hub (docs/SPEC_hub.md): node #1's Funnel name, which goes with the mini when it moves. Funnel takes only
+# TLS, so the bridge dials it through openssl in a PipeInterface, the block config.tpl carries commented. openssl checks
+# the certificate and that it names the hub: -servername alone only sends the name.
+RETICULUM_HUB="fabalabbali.tail71245c.ts.net"
+reticulum_hub_on() { grep -q '^[[:space:]]*\[\[Fab City hub\]\]' "$1" 2>/dev/null; }
+# reticulum_hub on|off FILE: write the [[Fab City hub]] block under [interfaces], or take it out. The file is the
+# household's, so nothing else in it changes, and on twice leaves it as on once. A hub block someone edited by hand
+# may hold comments and blank lines, so it ends only at the next section header, live or commented (`# [[RNode LoRa]]`
+# in config.tpl), which stays. Comments just above that header go with the hub's block.
+reticulum_hub() {
+  local tmp; tmp="$(mktemp)"
+  awk -v on="$1" -v hub="$RETICULUM_HUB" '
+    function block() { print "  [[Fab City hub]]"; print "    type = PipeInterface"; print "    enabled = yes"
+      print "    command = openssl s_client -quiet -verify_return_error -verify_hostname " hub " -connect " hub ":443 -servername " hub
+      print "    respawn_delay = 15"; print ""; done = 1 }
+    /^[[:space:]]*\[\[Fab City hub\]\][[:space:]]*$/ { skip = 1; next }
+    skip && /^[[:space:]]*(#[[:space:]]*)?\[/ { skip = 0 }
+    skip { next }
+    { print }
+    on == "on" && /^\[interfaces\][[:space:]]*$/ { block() }
+    END { if (on == "on" && !done) { print "[interfaces]"; block() } }' "$2" > "$tmp" && cat "$tmp" > "$2"
+  rm -f "$tmp"
+}
+reticulum_is_hub() { grep -qiE '^[[:space:]]*enable_transport[[:space:]]*=[[:space:]]*yes' "$1" 2>/dev/null; }
+# presence on with no hub block, on a node that is not a hub itself: it announces, and nobody hears it
+presence_unheard() {
+  ! reticulum_hub_on "$1" && [[ "$(presence_on)" == 1 ]] && ! grep -qiE '^[[:space:]]*enable_transport[[:space:]]*=[[:space:]]*(yes|true)' "$1" 2>/dev/null
+}
+presence_on() { api /presence 2>/dev/null | json 'print(int(bool(d.get("enabled"))))' 2>/dev/null || echo 0; }
+# One question decides whether other nodes see this one (docs/SPEC_hub.md §8), asked at the end of `planetai setup` and
+# by `planetai reticulum`. Yes dials the hub and announces presence; a node that is a hub itself is dialled, so it only
+# announces. No does neither, and asks nothing more.
+SEE_WHY="  They would see its name, its LXMF address, and an area about 60 km across.
+  Never a reading, a sensor or where the house is. Reticulum's licence is not an open licence:
+  https://planetai.fab.city/docs/channels/"
+reticulum_see() {  # reticulum_see FILE y|n
+  if [[ "$2" =~ ^[Yy] ]]; then
+    reticulum_is_hub "$1" || reticulum_hub on "$1"
+    [[ "$(presence_on)" == 1 ]] || config_set RETICULUM_PRESENCE 1
+  else
+    reticulum_hub off "$1"
+    [[ "$(presence_on)" == 0 ]] || config_set RETICULUM_PRESENCE 0
+  fi
+}
+hub_up() { curl -sf localhost:4243/health 2>/dev/null | json 'print(int(any(i.get("name") == "Fab City hub" and i.get("online") for i in d.get("interfaces", []))))' 2>/dev/null || echo 0; }
 reticulum_fetch() {
   [[ "$(cat reticulum/.ref 2>/dev/null)" == "$RETICULUM_REF" ]] && return 0
   local tmp; tmp="$(mktemp -d)"
@@ -1119,13 +1206,39 @@ cmd_reticulum() {
   reticulum_fetch
   mkdir -p config/reticulum
   [[ -f config/reticulum/config ]] || cp reticulum/config.tpl config/reticulum/config
+  # Being seen is asked, last time's answer is the default, and an update neither asks nor changes it. With no terminal
+  # nobody can answer, so nothing changes, unless `planetai setup` asked already and passes the answer in SEE.
+  local see_was="n" see_ans="${SEE:-}"
+  { reticulum_hub_on config/reticulum/config || [[ "$(presence_on)" == 1 ]]; } && see_was="y"
+  if [[ -z "$see_ans" ]] && ( : </dev/tty ) 2>/dev/null; then
+    echo; echo "  ${B}Let other PLANETAI nodes see this node?${N}"; echo "$SEE_WHY"
+    ask see_ans "  Turn it on? (y/n)" "$see_was"
+  fi
+  if [[ -n "$see_ans" ]]; then
+    reticulum_see config/reticulum/config "$see_ans"
+    if [[ "$see_ans" =~ ^[Yy] ]]; then [[ "$see_was" == y ]] || say "other PLANETAI nodes will see this node"
+    else [[ "$see_was" == n ]] || say "other PLANETAI nodes no longer see this node"; fi
+  fi
   envset RETICULUM_URL http://reticulum:4243
+  # The bridge records an `act` with ACT_TOKEN, read from .env when its container is created. A fresh node had none
+  # (only `planetai ui` made one), so every `act` sent from Sideband failed and nobody heard why; one saved in Set up
+  # lived only in the database. Take the token the node checks, or make one, and put it where the bridge reads it.
+  local atok; atok="$(api /settings/phone | json 'print(d["act"])' 2>/dev/null || true)"
+  [[ -n "$atok" ]] || atok="$(envget ACT_TOKEN)"
+  [[ -n "$atok" ]] || atok="$(openssl rand -hex 16 2>/dev/null || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  [[ "$atok" == "$(envget ACT_TOKEN)" ]] || { envset ACT_TOKEN "$atok"; say "the bridge has the token it needs to record an 'act'"; }
   profiles_add reticulum
   say "building and starting the bridge (first time: a minute)"
-  docker compose up -d --build reticulum >>"$LOG" 2>&1 && docker compose up -d --force-recreate app >>"$LOG" 2>&1 || fail "compose failed; see $LOG"
+  # recreated, not only started: the bridge reads config/reticulum/config when it starts, and the hub may have changed
+  docker compose up -d --build --force-recreate reticulum >>"$LOG" 2>&1 && docker compose up -d --force-recreate app >>"$LOG" 2>&1 || fail "compose failed; see $LOG"
   local addr=""; for i in $(seq 1 30); do addr="$(curl -sf localhost:4243/health 2>/dev/null | json 'print(d["address"])' 2>/dev/null || true)"; [[ -n "$addr" ]] && break; sleep 2; done
   [[ -n "$addr" ]] || fail "the bridge did not come up:  planetai logs reticulum"
   say "this node's LXMF address:  ${B}${addr}${N}"
+  if reticulum_hub_on config/reticulum/config; then
+    local up=0; for i in $(seq 1 15); do up="$(hub_up)"; [[ "$up" == 1 ]] && break; sleep 2; done
+    if [[ "$up" == 1 ]]; then say "dialling the Fab City hub: nodes on it hear this one within half an hour"
+    else warn "the Fab City hub did not answer yet. planetai logs reticulum says why, and planetai doctor checks again."; fi
+  fi
   echo
   echo "  In Sideband (phone or desktop):"
   # Both halves could be empty — a node that never ran `planetai tailscale` has no MESH_NAME, and lan_ip
@@ -1135,8 +1248,9 @@ cmd_reticulum() {
   echo "    Connectivity → add a TCP Client interface → host $host port 4242"
   echo "    Conversations → new → paste the address above. Send:  act 3   to record you acted on alert #3."
   echo
-  echo "  To receive alerts in Sideband: copy your own LXMF address from Sideband's settings into .env as"
-  echo "    RETICULUM_ALERT_DESTINATIONS=<hash>[,<hash>]   then planetai restart."
+  echo "  To receive alerts in Sideband: copy your own LXMF address from Sideband's settings into Set up › Sharing ›"
+  echo "  Reticulum alert addresses, or run:   planetai config set RETICULUM_ALERT_DESTINATIONS <hash>[,<hash>]"
+  echo "  The next alert goes there, with nothing to restart. Try it:  planetai test-alert"
   echo "  For LoRa: plug in an RNode, uncomment its block in config/reticulum/config, pass the device in compose (Linux)."
 }
 
@@ -1781,7 +1895,7 @@ cmd_grafana() {
     return
   fi
   echo "  Your own panels over this node's readings, beside the dashboard. It reads the database read-only, as"
-  echo "  planetai_grafana: every table but settings, raw readings included. A starter dashboard is in the PLANETAI folder;"
+  echo "  planetai_grafana: every table but settings, raw readings included. A starter dashboard and the weekly sensor report (English and Bahasa Indonesia) are in the PLANETAI folder;"
   echo "  Save as makes a copy that is yours. docs/site/grafana.md lists what Grafana will not tell you on its own."
   echo
   profiles_add grafana
@@ -1939,6 +2053,82 @@ packs_switch_on() {
       fi
     fi
   fi
+}
+
+# ---------------------------------------------------------------- models: what the predict pack forecasts with
+# The catalogue is packs/predict/models.json. Weights come only from `models pull`, run on purpose with the network on
+# (the serving container is offline). PREDICT_MODEL names the one that runs; predict is on while it is set.
+models_row() { python3 -c 'import json, sys
+c = json.load(open("packs/predict/models.json"))
+if sys.argv[1] == "--all":
+    for k, v in c.items(): print("%s\t%s\t%s" % (k, v["size_mb"], v["licence"]))
+elif sys.argv[1] in c:
+    v = c[sys.argv[1]]; print("%s\t%s" % (v["size_mb"], v["licence"]))
+else: sys.exit(1)' "$1"; }
+models_names() { models_row --all | cut -f1 | paste -sd, - | sed 's/,/, /g'; }
+# whether the models image is built: `compose run` without it would build PyTorch to find nothing
+models_image() { docker image inspect planetai-models >/dev/null 2>&1; }
+cmd_models() {
+  case "${1:-}" in
+    pull) shift; models_pull "$@";;
+    rm) shift; models_rm "$@";;
+    ""|list)
+      local on img=0 cur n size lic have; cur="$(envget PREDICT_MODEL)"
+      case ",$(envget COMPOSE_PROFILES)," in *,models,*) on=1;; *) on=0;; esac
+      [[ $on -eq 1 ]] && models_image && img=1
+      step "Forecast models"
+      while IFS=$'\t' read -r n size lic; do
+        have="not checked"
+        if [[ $img -eq 1 ]]; then have="not on this machine"; docker compose run --rm models python pull.py --have "$n" </dev/null >/dev/null 2>&1 && have="on this machine"; fi
+        printf '  %-26s %4s MB  %-11s %s%s\n' "$n" "$size" "$lic" "$have" "$([[ "$n" == "$cur" ]] && echo '  <- runs')"
+      done < <(models_row --all)
+      [[ $on -eq 1 ]] || echo "  The models container is off. planetai models pull <name> fetches one and turns it on."
+      [[ $on -eq 0 || $img -eq 1 ]] || echo "  The models image is not built here, so nothing was checked. planetai models pull <name> builds it."
+      [[ -n "$cur" ]] || echo "  No model is set, so predict is off.";;
+    *) warn "planetai models [pull <name> [--yes] | rm <name>]"; return 2;;
+  esac
+}
+models_pull() {
+  local name="" yes=0 a row size lic
+  for a in "$@"; do case "$a" in --yes|-y) yes=1;; -*) warn "no option $a"; return 2;; *) name="$a";; esac; done
+  [[ -n "$name" ]] || { warn "say which one: planetai models pull <name>  ($(models_names))"; return 2; }
+  row="$(models_row "$name")" || { warn "'$name' is not a forecast model here. The catalogue has: $(models_names)"; return 2; }
+  IFS=$'\t' read -r size lic <<< "$row"
+  say "$name · $size MB · $lic. It is downloaded once, here, from huggingface.co, and checked against the catalogue's checksum."
+  say "The models image is built first. It carries PyTorch and is several times larger than the weights."
+  if [[ $yes -eq 0 ]]; then
+    ( : </dev/tty ) 2>/dev/null || { warn "no terminal to ask on. To go ahead: planetai models pull $name --yes"; return 1; }
+    confirm "   Fetch it?" || { echo "  ok, nothing changed."; return 0; }
+  fi
+  # .env changes only after the weights are on disk: a failed build or pull leaves it exactly as it was.
+  spin "building the models image (torch; a few minutes the first time)" docker compose build models || { warn "the image did not build; .env is unchanged. See $LOG"; return 1; }
+  spin "fetching $name ($size MB)" docker compose run --rm -e HF_HUB_OFFLINE=0 models python pull.py "$name" || { warn "the download or its check failed; .env is unchanged. See $LOG"; return 1; }
+  profiles_add models
+  envset PREDICT_MODEL "$name"
+  # the list as .env holds it, because it is .env that is edited here (the node's own copy is packs_switch_on's)
+  local on; on="$(sed -n 's/^PACKS_ENABLED=//p' .env | tail -1 | tr -d ' "'"'"'')"
+  [[ -z "$on" || ",$on," == *",predict,"* ]] || envset PACKS_ENABLED "$on,predict"
+  spin "starting the models container" docker compose up -d models || { warn "the models container did not start; see $LOG"; return 1; }
+  packs_switch_on predict
+  spin "restarting the node with predict on" docker compose up -d --force-recreate app || { warn "the node did not restart; see $LOG"; return 1; }
+  say "$name is on this machine. predict starts at the node's next poll, and after that runs each night after 00:10."
+}
+models_rm() {
+  local name="${1:-}"
+  [[ -n "$name" ]] || { warn "say which one: planetai models rm <name>"; return 2; }
+  models_row "$name" >/dev/null || { warn "'$name' is not a forecast model here. The catalogue has: $(models_names)"; return 2; }
+  # without the image there is nothing to run the removal with, and building PyTorch to find nothing takes minutes
+  if models_image; then
+    spin "removing $name's weights" docker compose run --rm models python pull.py --remove "$name" || { warn "could not remove them; see $LOG"; return 1; }
+  else say "the models image is not built here, so no weights were removed with it."; fi
+  if [[ "$(envget PREDICT_MODEL)" == "$name" ]]; then
+    envset PREDICT_MODEL ""
+    # the profile goes with it, as `grafana off` does: no idle container at the next up, no doctor line, no torch build
+    envset COMPOSE_PROFILES "$(envget COMPOSE_PROFILES | tr ',' '\n' | { grep -vx models || true; } | paste -sd, -)"
+    docker compose stop models >>"$LOG" 2>&1 || true
+    spin "restarting the node with predict off" docker compose up -d --force-recreate app || true
+    say "$name is removed and predict is off. The forecasts already written stay."
+  else say "$name is removed."; fi
 }
 
 # ---------------------------------------------------------------- place: which Fab City Index place this node belongs to
@@ -2225,6 +2415,79 @@ config_wizard() {
   done
 }
 
+# merge_packs CURRENT ADD: the union, current order first, then the new ones. An empty CURRENT means every pack, so it
+# stays empty: adding one would narrow it to that one.
+merge_packs() {
+  local out="$1" p
+  [[ -n "$out" ]] || return 0
+  for p in ${2//,/ }; do [[ ",$out," == *",$p,"* ]] || out+=",$p"; done
+  printf '%s\n' "$out"
+}
+
+# apply_role_defaults ROLE: the starting settings in presets/roles/ROLE.env. Runtime keys go through config set, and
+# PACKS_ADD joins PACKS_ENABLED. Packs are only added, and nothing is removed. With a second argument "defaults", a
+# key is skipped when its source is "gui" (changed in Set up or with config set), as setup does on a node that is
+# already set up, and PACKS_ADD is skipped when PACKS_ENABLED's is. A value from .env or the built-in one gets the role's.
+apply_role_defaults() {
+  local f="presets/roles/$1.env" k v cur new
+  [[ -f "$f" ]] || return 0
+  while IFS='=' read -r -u 3 k v; do
+    [[ "$k" =~ ^[A-Z][A-Z0-9_]*$ ]] || continue
+    if [[ "${2:-}" == defaults ]]; then
+      cur="${k/#PACKS_ADD/PACKS_ENABLED}"   # PACKS_ADD is skipped when the pack list was changed in Set up
+      cur="$(api /settings | json "print(([r['source'] for r in d['runtime'] if r['key']=='$cur'] or [''])[0])" 2>/dev/null)" || cur=
+      [[ -n "$cur" && "$cur" != gui ]] || continue
+    fi
+    if [[ "$k" == PACKS_ADD ]]; then
+      cur="$(api /settings | json "print(([r['value'] for r in d['runtime'] if r['key']=='PACKS_ENABLED'] or [''])[0])" 2>/dev/null | tr -d ' ')" || cur=
+      [[ -n "$cur" ]] || cur="$(setting PACKS_ENABLED)"
+      new="$(merge_packs "$cur" "$v")"
+      [[ -z "$new" || "$new" == "$cur" ]] || config_set PACKS_ENABLED "$new" || true
+    else
+      config_set "$k" "$v" || true
+    fi
+  done 3< "$f"
+}
+
+cmd_role() {
+  local want="" yes=0 now kind bd n a
+  for a in "$@"; do case "$a" in --yes) yes=1;; *) want="$a";; esac; done
+  now="$(envget NODE_KIND)"; case "$now" in community|district) now=community;; *) now=private;; esac
+  [[ -z "$want" ]] && { echo "$now"; return 0; }
+  [[ "$want" == private || "$want" == community ]] || { echo "planetai role: private or community"; exit 2; }
+  [[ "$want" != "$now" ]] || { say "This node is already $now."; return 0; }
+  [[ $yes -eq 1 || -t 0 ]] || { echo "No terminal here: run it in a terminal, or add --yes."; exit 1; }
+  docker compose exec -T db pg_isready -U planetai </dev/null >/dev/null 2>&1 \
+    || { echo "The node is not running: start it with planetai start, then try again."; exit 1; }
+  step "Change this node from $now to $want"
+  echo "  The change moves what the doors show, who the bot answers (subscribers and their feeds, or the household),"
+  echo "  what the report says and to whom, how much it shares by default, and which packs it suggests."
+  echo "  Readings, settings and alerts stay as they are."
+  bd="$(envget BACKUP_DIR)"; bd="${bd:-./backups}"
+  if [[ "$want" == community ]]; then
+    n="$(docker compose exec -T db psql -tAqU planetai -c "SELECT count(*) FROM sensors WHERE local AND indoor" planetai </dev/null 2>/dev/null | tr -d '[:space:]')" || n=
+    if [[ "$n" =~ ^[0-9]+$ ]]; then warn "This node holds $n indoor sensors. A community node's public pages never show indoor sensors."
+    else warn "This node may hold indoor sensors (the count could not be read). A community node's public pages never show indoor sensors."; fi
+  fi
+  echo "  A backup goes to $bd before anything changes."
+  [[ $yes -eq 1 ]] || confirm "Change the role to $want?" || { say "Nothing changed."; return 0; }
+  chmod +x backup.sh; ./backup.sh || fail "the backup did not finish, so the role is unchanged"
+  kind=community; [[ "$want" == private ]] && kind=home
+  envset NODE_KIND "$kind"
+  # a settings row from an older node would read as the role; update.sh moves it, here .env has just said it
+  docker compose exec -T db psql -U planetai -tAc "DELETE FROM settings WHERE key = 'NODE_KIND'" planetai </dev/null >/dev/null 2>&1 || true
+  # naming a profiled service starts it, so the agent restarts only where it was on
+  local svc=app
+  case ",$(envget COMPOSE_PROFILES)," in *,agent,*) svc="app agent";; *) [[ -n "$(docker compose ps -q agent 2>/dev/null)" ]] && svc="app agent";; esac
+  spin "restarting with the $want role" docker compose up -d --force-recreate $svc || fail "the node did not restart; .env says NODE_KIND=$kind"
+  if [[ -f "presets/roles/$want.env" ]]; then
+    echo "  Starting settings for a $want node (presets/roles/$want.env). Packs are added to the list, nothing is removed:"
+    sed 's/^/    /' "presets/roles/$want.env"
+    if [[ $yes -eq 1 ]] || confirm "Apply them?"; then apply_role_defaults "$want"; else say "Not applied."; fi
+  fi
+  say "This node is $want."
+}
+
 cmd_config() {
   local sub="${1:-}" want=""
   case "$sub" in --section) want="${2:-}"; sub="";; --section=*) want="${sub#--section=}"; sub="";; esac
@@ -2482,10 +2745,13 @@ for c in d:
     || fail "the node did not answer GET /children; planetai doctor says why"
 }
 
-# Saying hello is a pull request to registry.json, the programme's list of nodes (docs/SPEC_hello.md §5). Nothing
-# leaves until the household has read the entry and said yes, and nothing is listed until a person merges it.
-# The point is what /health gives a reader without the token: the centre of the res-8 cell, never the house (R25).
+# Saying hello asks to be on registry.json, the programme's list of nodes (docs/SPEC_hello.md §5). With this node's
+# bridge running, the entry goes as a Reticulum message to the inbox registry.json names (docs/SPEC_hub.md §9);
+# without it, as a pull request with gh. Nothing leaves until the household has read the entry and said yes, and
+# nothing is listed until a person merges it. The point is what /health gives a reader without the token: the centre
+# of the res-8 cell, never the house (R25).
 cmd_hello() {
+  [[ "${1:-}" == --inbox ]] && { hello_inbox; return; }
   local remove=""; [[ "${1:-}" == --remove ]] && remove=1
   local h; h="$(curl -sf "localhost:$(port)/health")" || fail "the node does not answer on :$(port). planetai start, then try again"
   local entry; entry="$(printf '%s' "$h" | json '
@@ -2497,10 +2763,12 @@ print(json.dumps({"name": d["node"], "cell": d["cell"]["id"], "lat": d["lat"], "
   # already listed? registry.json on main is public, and the entry asked for is about to go there: read the whole of
   # this node's row (GET /nodes leaves out contact and sources), so its words are the defaults, Enter keeps them, its
   # history (since, parent) is kept, and the same entry again sends nothing
-  local old; old="$(curl -sf "https://raw.githubusercontent.com/fabcity/planetai-node/main/registry.json" | N="$name" json '
+  local reg; reg="$(curl -sf "https://raw.githubusercontent.com/fabcity/planetai-node/main/registry.json")" || reg=""
+  local old; old="$(printf '%s' "$reg" | N="$name" json '
 import os
 n = next((x for x in d.get("nodes") or [] if x.get("name") == os.environ["N"]), None)
 print(json.dumps(n) if n else "")' 2>/dev/null)" || old=""
+  local inbox; inbox="$(printf '%s' "$reg" | json 'print(d.get("inbox") or "")' 2>/dev/null)" || inbox=""
   local lplace="" loper="" lcell="" lsince="" lcontact=""
   [[ -n "$old" ]] && IFS=$'\x1f' read -r lplace loper lcell lsince lcontact < <(printf '%s' "$old" | json '
 print("\x1f".join(str(d.get(k) or "") for k in ("place", "operator", "cell", "since", "contact")))')   # not a tab: IFS whitespace folds empty fields
@@ -2547,6 +2815,22 @@ for k in ("name", "id", "place", "cell", "lat", "lon", "operator", "contact", "s
     echo "  This asks the programme to take $name off the list of nodes."
   fi
   echo
+  # over Reticulum first, through this node's own bridge, to the inbox registry.json names (not from the inbox itself)
+  local mine; mine="$(curl -sf localhost:4243/health 2>/dev/null | json 'print(d.get("address") or "")' 2>/dev/null)" || mine=""
+  if [[ -z "$remove" && -n "$inbox" && -n "$mine" && "$mine" != "$inbox" ]]; then
+    confirm_said "Send it to the programme's inbox over Reticulum?" || { say "nothing sent"; return 0; }
+    say "sending it to the programme's inbox, ${inbox:0:8}… (up to a minute)"
+    local ans; ans="$(printf '%s' "$entry" | I="$inbox" json 'import os; print(json.dumps({"inbox": os.environ["I"], "entry": d}))' \
+      | curl -sf -m 90 -X POST localhost:4243/hello -H 'Content-Type: application/json' --data-binary @-)" \
+      || fail "the bridge did not take the hello. planetai logs reticulum says why"
+    case "$(printf '%s' "$ans" | json 'print("answered" if d.get("answer") else "sent" if d.get("sent") else "no path")')" in
+      answered) say "the inbox answered: $(printf '%s' "$ans" | json 'print(d["answer"])')"
+                echo "  When a person lists it, every node lists $name within the hour." ;;
+      sent)     warn "sent, and the inbox has not answered yet. It may be offline: try again later." ;;
+      *)        warn "the bridge has no way to the inbox yet. Let other nodes see this one (planetai reticulum), then try again." ;;
+    esac
+    return 0
+  fi
   local edit="https://github.com/fabcity/planetai-node/edit/main/registry.json"
   if ! command -v gh >/dev/null || ! gh auth status >/dev/null 2>&1; then
     echo "  GitHub's gh is not logged in here, so open this and make the change by hand, then propose it:"
@@ -2554,7 +2838,14 @@ for k in ("name", "id", "place", "cell", "lat", "lon", "operator", "contact", "s
     [[ -z "$remove" ]] && { echo "  The entry, for the \"nodes\" list:"; printf '%s' "$entry" | json 'print(json.dumps(d, indent=2))' | sed 's/^/    /'; }
     return 0
   fi
-  confirm "Open the pull request?" || { say "nothing sent"; return 0; }
+  confirm_said "Open the pull request?" || { say "nothing sent"; return 0; }
+  hello_pr "$entry" "$name" "$remove" "$old" "Sent by \`planetai hello\` from $name."
+}
+
+# hello_pr ENTRY NAME REMOVE OLD WORDS: the pull request that puts ENTRY on registry.json, or takes NAME off it, opened
+# with the gh logged in here. WORDS open its description; the merge is the approval.
+hello_pr() {
+  local entry="$1" name="$2" remove="$3" old="$4" words="$5" edit="https://github.com/fabcity/planetai-node/edit/main/registry.json"
   local tmp; tmp="$(mktemp -d)"
   ( cd "$tmp" && gh repo fork fabcity/planetai-node --clone --default-branch-only -- --depth=1 -q >>"$LOG" 2>&1 ) \
     || fail "could not fork fabcity/planetai-node with gh. By hand: $edit"
@@ -2587,10 +2878,47 @@ open(os.environ["REG"], "w").write(out + "\n")'
   local verb="list"; [[ "$old" != "{}" ]] && verb="update"; [[ -n "$remove" ]] && verb="unlist"
   ( cd "$repo" && git commit -qam "registry: $verb $name" && git push -qu origin "$branch" >>"$LOG" 2>&1 \
     && gh pr create --repo fabcity/planetai-node --head "$me:$branch" --title "registry: $verb $name" \
-       --body "Sent by \`planetai hello\` from $name. The merge is the approval (SPEC.md §2, docs/SPEC_hello.md §5)." ) \
+       --body "$words The merge is the approval (SPEC.md §2, docs/SPEC_hello.md §5)." ) \
     || fail "could not open the pull request. The change is in $repo; or by hand: $edit"
   rm -rf "$tmp"
   say "sent. When it is merged, every node lists $name within the hour."
+}
+
+# planetai hello --inbox: on the node whose bridge is the programme's inbox, the hellos that arrived over Reticulum, and
+# for the one the keeper picks, the pull request opened with the keeper's own gh. The merge stays the approval
+# (docs/SPEC_hub.md §9). The bridge keeps the newest hello per sender; an entry already listed as it is says so.
+hello_inbox() {
+  local box; box="$(curl -sf localhost:4243/inbox)" \
+    || fail "no bridge answers here. The inbox is the node whose LXMF address registry.json names, with its bridge running"
+  local reg; reg="$(curl -sf "https://raw.githubusercontent.com/fabcity/planetai-node/main/registry.json")" || reg='{"nodes": []}'
+  printf '%s' "$box" | R="$reg" json '
+import os, time
+listed = {x.get("name"): x for x in json.loads(os.environ["R"]).get("nodes") or []}
+rows = d.get("inbox") or []
+print("  nothing has arrived" if not rows else "  Arrived over Reticulum, newest first:")
+for i, r in enumerate(rows, 1):
+    e, l = r["entry"], listed.get(r["entry"]["name"])
+    state = "not listed" if not l else "listed as this" if all(l.get(k) == v for k, v in e.items()) else "listed, changed"
+    print("  %2d. %-22s %-30s from %s… %s · %s" % (i, e["name"], (e.get("place") or "")[:30], r["from"][:8],
+                                                 time.strftime("%d %b %H:%M", time.gmtime(r["at"])), state))'
+  local count; count="$(printf '%s' "$box" | json 'print(len(d.get("inbox") or []))')"
+  [[ "$count" -gt 0 ]] || return 0
+  local pick=""; ask pick "Which one opens a pull request? (its number, or Enter for none)" ""
+  [[ "$pick" =~ ^[0-9]+$ && "$pick" -ge 1 && "$pick" -le "$count" ]] || { say "nothing sent"; return 0; }
+  local entry; entry="$(printf '%s' "$box" | P="$pick" json 'import os; print(json.dumps(d["inbox"][int(os.environ["P"]) - 1]["entry"]))')"
+  local name; name="$(printf '%s' "$entry" | json 'print(d["name"])')"
+  local old; old="$(printf '%s' "$reg" | N="$name" json '
+import os
+n = next((x for x in d.get("nodes") or [] if x.get("name") == os.environ["N"]), None)
+print(json.dumps(n) if n else "{}")' 2>/dev/null)" || old="{}"
+  echo; echo "  This is what the whole programme will see about $name, as it sent it:"
+  printf '%s' "$entry" | json '
+for k in ("name", "id", "place", "cell", "lat", "lon", "operator", "contact", "since", "sources"):
+    if d.get(k) is not None:
+        print("    %-9s %s" % (k, ", ".join(d[k]) if isinstance(d[k], list) else d[k]))'
+  command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || fail "gh is not logged in here: gh auth login, then planetai hello --inbox again"
+  confirm "Open the pull request for $name?" || { say "nothing sent"; return 0; }
+  hello_pr "$entry" "$name" "" "$old" "Sent over Reticulum by $name to the programme's inbox, and opened by its keeper with \`planetai hello --inbox\`."
 }
 
 cmd_version() {
@@ -2620,14 +2948,15 @@ case "${1:-help}" in
   setup) shift; cmd_setup "$@";;      status) shift; cmd_status "$@";;     doctor) shift; cmd_doctor "$@";;
   telegram) cmd_telegram;;            test-alert) cmd_test_alert;;  act) shift; cmd_act "$@";;
   report) shift; cmd_report "$@";;
-  update) cmd_update;;  backup) cmd_backup;;  config) shift; cmd_config "$@";;  logs) shift; cmd_logs "$@";;
+  update) cmd_update;;  backup) cmd_backup;;  config) shift; cmd_config "$@";;  role) shift; cmd_role "$@";;  logs) shift; cmd_logs "$@";;
   start) cmd_start;;  stop) cmd_stop;;  restart) cmd_restart;;  sensors) shift; cmd_sensors "$@";;  cells) shift; cmd_cells "$@";;
   mesh) shift; cmd_mesh "$@";;
-  meshtastic) cmd_meshtastic;;  reticulum) shift; cmd_reticulum "$@";;  broker) cmd_broker;;
+  meshtastic) shift; cmd_meshtastic "$@";;  reticulum) shift; cmd_reticulum "$@";;  broker) cmd_broker;;
   radio) shift; cmd_radio "$@";;
   homeassistant|ha) cmd_homeassistant;;
   packs) shift; cmd_packs "$@";;
   place) shift; cmd_place "$@";;
+  models) shift; cmd_models "$@";;
   sources) shift; cmd_sources "$@";;
   ui|dashboard) cmd_ui;;
   storage) shift; cmd_storage "$@";;

@@ -68,6 +68,8 @@ allow = SRC[SRC.index("_SHARE_OFF = ("):SRC.index("_SHARE = {")]
 for p in ("place/geojson", "settings/raw", "backups", "actions", "aggregates", "test-alert", "captures"):
     assert f'"/{p}"' not in allow, f"/{p} is on a SHARE_LEVEL allowlist and must never be"
 assert 'startswith("/mcp")' in mw, "the middleware must pass /mcp through: _mcp_auth has already decided it"
+assert "_drop_indoor(" in mw and "_stranger_on_community(request)" in mw and "is_house()" in code_of("_stranger_on_community"), \
+    "a community node's middleware must drop indoor sensors for a stranger"
 assert "_bearer_ok" in mw, "the middleware must reuse _bearer_ok, which is constant-time"
 assert "headers" not in code_of("_is_local"), \
     "_is_local reads a header: X-Forwarded-For would make the loopback bypass a one-line spoof. Use request.client only."
@@ -84,7 +86,8 @@ for f in ("update.sh", "backup.sh", "install.sh", "bin/planetai"):
     for i, line in enumerate(text.splitlines(), 1):
         # A literal path, or a variable one ($1 in a helper) — an unknown path is the dangerous case, because a
         # helper is reused: bin/planetai's api() reaches six endpoints through one curl and one $1.
-        for path in re.findall(r'curl[^|;]*?localhost:[^/\s"]+(/[a-z0-9/._-]+|\$\{?\w+)', line):
+        # 4243 is the Reticulum bridge, its own container with no SHARE_LEVEL, published on the host's loopback only
+        for path in re.findall(r'curl[^|;]*?localhost:(?!4243\b)[^/\s"]+(/[a-z0-9/._-]+|\$\{?\w+)', line):
             if path in _off_paths or "Authorization" in line:
                 continue
             # the header may reach curl through a variable ($AUTH, $t, $tok): accept any name this file
@@ -147,6 +150,7 @@ except ImportError:
     raise SystemExit(0)
 
 import logging
+import sys
 import time
 logging.disable(logging.WARNING)      # main.py logs a failed bootstrap connect on import; that is the point of the stub
 os.environ.update(ADMIN_TOKEN="admin-tok", ACT_TOKEN="act-tok", AGGREGATE_TOKEN="agg-tok", NODE_LAT="-8.6478291", NODE_LON="115.1385412",
@@ -204,6 +208,11 @@ for lv in ("off", "open"):
     # R25: the stranger on the WiFi gets the cell's centre, and is told so.
     assert h.get("position") == "cell", f"{lv}: an untrusted /health must say it carries the cell, got {h.get('position')!r}"
     assert (h["lat"], h["lon"]) == main._coarse(-8.6478291, 115.1385412), f"{lv}: /health is not the cell's centre"
+    # what the node is for (NODE_KIND), so the doors can speak as a house or as a place (app/placewords.py)
+    assert h.get("kind") == "home", f"{lv}: /health's kind is {h.get('kind')!r} with NODE_KIND unset"
+    os.environ["NODE_KIND"] = "community"
+    assert lan.get("/health").json().get("kind") == "community", f"{lv}: /health does not say the node's kind"
+    os.environ.pop("NODE_KIND", None)
     assert h.get("docs", "").startswith("https://planetai.fab.city/docs") and h.get("mcp") == "/mcp", \
         f"{lv}: /health must say where the documentation and the tools are"
     assert h["node"] == "bayu-2", f"{lv}: /health keeps the node name"
@@ -250,6 +259,33 @@ assert main._own_point({"local": True, "kind": "sensor", "lat": -8.6528, "lon": 
     "a house's own sensor in the neighbouring cell must stand where the house does"
 assert main._own_point({"local": False, "kind": "child", "lat": -8.6528, "lon": 115.1445}) == main._coarse(-8.6528, 115.1445), \
     "a child's row is another house: its own cell's centre"
+# 28 Nov 2026: a model's sample and the map's summary are taken at the node's own point, so three decimals of their
+# row placed the house within about 80 m for anyone. They stand at the centre of their own cell; a station does not move.
+_keep = main.q
+_at = lambda kind, lat, lon, **k: dict(ROW, sensor_id=f"x-{kind}", source="x", name="x", indoor=False, local=False,   # noqa: E731
+                                        custody=False, kind=kind, lat=lat, lon=lon, meta={}, **k)
+_NODE, _OLD, _GRID = (-8.6478291, 115.1385412), (-8.6571234, 115.1312345), (-8.7012345, 115.2012345)
+main.q = lambda sql, *a: ([_at("model", *_NODE), _at("map", *_NODE), _at("model", *_OLD), _at("model", *_GRID),
+                           _at("sensor", *_NODE), _at("model", None, None)] if "FROM sensors" in sql else [])
+_m, _map, _old, _grid, _st, _none = lan.get("/sensors").json()
+assert (_m["lat"], _m["lon"]) == (_map["lat"], _map["lon"]) == (_h["lat"], _h["lon"]), \
+    "a model's row and the map's row at the node's own point must stand where the house is published"
+assert (_old["lat"], _old["lon"]) == main._coarse(*_OLD) != (round(_OLD[0], 3), round(_OLD[1], 3)), \
+    "a row written where the node stood before (at install, or by a pack since switched off) gets its own cell's centre"
+assert (_grid["lat"], _grid["lon"]) == main._coarse(*_GRID), "a model's grid point elsewhere stands at its cell's centre too"
+assert (_st["lat"], _st["lon"]) == (round(_NODE[0], 3), round(_NODE[1], 3)), "a public station keeps its own three decimals, however near"
+assert (_none["lat"], _none["lon"]) == (None, None), "a row with no position stays without one"
+for _r in lan.get("/sensors").json():
+    if _r["kind"] in ("model", "map") and _r["lat"] is not None:
+        assert (_r["lat"], _r["lon"]) in (main._coarse(*_NODE), main._coarse(*_OLD), main._coarse(*_GRID)), _r
+assert local.get("/sensors").json()[0]["lat"] == _NODE[0], "this machine still reads the row as it is kept"
+_h3, main.ground.h3 = main.ground.h3, None            # without h3 the fallback is two decimals, as /health's is
+main.ground.centre.cache_clear()
+try:
+    assert main._coarse(*_NODE) == (round(_NODE[0], 2), round(_NODE[1], 2)), "without h3 a row falls back to two decimals, coarser than the cell"
+finally:
+    main.ground.h3 = _h3
+main.q = _keep
 # Tomas, 15 Oct 2026: a screen without a key never reads what the house calls its rooms or its sensors.
 main._HOUSE.update(at=time.time() + 1e9, map=[("Kitchen, upstairs", "Sensor 1")])   # the database is stubbed out
 r = lan.get("/sensors"); s0 = r.json()[0]
@@ -275,17 +311,17 @@ _raw = _TC(_mw.cls(_probe, **_mw.kwargs))
 assert _raw.get("/mcp", headers={"Accept-Encoding": "gzip"}).headers.get("content-encoding") is None, "/mcp was gzipped"
 assert _raw.get("/issues", headers={"Accept-Encoding": "gzip"}).headers.get("content-encoding") == "gzip"
 print("open: answers are gzipped after the house's labels are swapped, never before; /mcp is left as it was")
-main._HOUSE.update(map=[("K ROOM - BAYU HOLES", "Sensor 1"), ("Kids", "Room A")])
+main._HOUSE.update(map=[("Sensor 3", "Sensor 1"), ("Kids", "Room A")])
 _q0 = main.q
 main.q = lambda sql, *a: ([{"id": 1, "ts": "2026-10-15T10:00:00+08:00", "rule_id": "x", "sensor_id": "ag-1", "level": "act",
-                                 "text": "The air in K ROOM - BAYU HOLES is unhealthy", "acted_at": None,
-                                 "buttons": [[{"text": {"en": "K ROOM - BAYU HOLES is fine"}, "value": "fine", "stage": "acted", "ask": None}]]}] if "FROM alerts" in sql
+                                 "text": "The air in Sensor 3 is unhealthy", "acted_at": None,
+                                 "buttons": [[{"text": {"en": "Sensor 3 is fine"}, "value": "fine", "stage": "acted", "ask": None}]]}] if "FROM alerts" in sql
                           else _q0(sql, *a))
 _al = lan.get("/alerts").json()
 assert _al and _al[0]["text"] is None and "BAYU" not in lan.get("/alerts").text, f"open: an alert's sentence reached a stranger: {_al}"
 assert _al[0]["buttons"] is None, f"open: a pack's button words can name a sensor or a place, so they go with the sentence: {_al}"
 assert main._unhoused(b'{"rooms": ["Kids"], "t": "Smoke in Kids"}', "/issues") == b'{"rooms": ["Room A"], "t": "Smoke in Room A"}'
-assert main._unlabelled("Smoke or dust in Kids and K ROOM - BAYU HOLES") == "Smoke or dust in Room A and Sensor 1", \
+assert main._unlabelled("Smoke or dust in Kids and Sensor 3") == "Smoke or dust in Room A and Sensor 1", \
     "/export's alert lines travel as CC BY whoever asked for them: they carry Room A, never the house's names"
 assert "_unlabelled(a[\"text\"]" in SRC, "/export must swap the house's labels in its alert lines"
 main.q = _q0; main._HOUSE.update(at=0.0, map=[])
@@ -318,7 +354,7 @@ for k in ("distance_km", "capabilities", "url", "snapshot", "city", "registry_sl
     assert k in f0["meta"], f"open: a facility cannot say its own {k}, so the page cannot draw it"
 import h3  # noqa: E402
 _c = main.ground.centre(-8.6478291, 115.1385412)
-assert f0["meta"]["distance_km"] == round(h3.great_circle_distance(_c[:2], (-8.793, 115.15), unit="km"), 1) != 3.3, \
+assert f0["meta"]["distance_km"] == round(h3.great_circle_distance(_c[:2], (-8.793, 115.15), unit="km")) != 3.3, \
     "the distance is the one figure the ask needs, and a stranger's is from the cell's centre, not the house (R25)"
 assert local.get("/sensors").json()[0]["meta"]["distance_km"] == 3.3, "this machine keeps the pack's own distance"
 assert "host" not in f0["meta"], \
@@ -412,6 +448,113 @@ for p in (A, B):
     _fc["write_wind_field"](None, *p)
 assert _got[0] == _got[1] == tuple(_cc), "the wind grid on /ground/wind is centred on the house, to 5 dp"
 print("open: /ground's tile sets and wind grid are cut round the cell's centre")
+
+# /nearby, /observations and /alerts. A reader without a token gets the same answer for two points in one cell, holding
+# neither point and no km with a decimal; the household's token and this machine read the stored rows.
+import importlib.util as _ilu  # noqa: E402
+import types as _types  # noqa: E402
+_spec = _ilu.spec_from_file_location("t_nearby_routes", "packs/nearby/routes.py")
+NB = _ilu.module_from_spec(_spec); _spec.loader.exec_module(NB)
+
+
+def nearby_rows(house):
+    """The ring as the database holds it with NODE_LAT, NODE_LON at `house`: the stations the pack kept, each with
+    the km the pack stored (whole, from the cell's middle), and the shape query's own answer."""
+    out = []
+    for r in ring_rows(house)[1:]:
+        out.append({"sensor_id": r["sensor_id"], "source": r["source"], "name": r["name"], "lat": r["lat"], "lon": r["lon"],
+                    "indoor": False, "network": "IQAir", "km": float(round(h3.great_circle_distance(_cc, (r["lat"], r["lon"]), unit="km"))),
+                    "pm25": 9.0 + int(r["sensor_id"].rsplit("-", 1)[1]) % 7, "silent_minutes": 10, "last_ts": "2026-11-28T00:00:00+00:00", "reporting": True})
+    return out
+
+
+def nb_q(house):
+    def q(sql, *a):
+        if "FROM sensors s LEFT JOIN stats" in sql:
+            return [dict(r) for r in nearby_rows(house)]
+        return [{"stations": len(nearby_rows(house)), "lowest": 9.0, "p25": 10.0, "median": 12.0, "p75": 13.0,
+                 "highest": 15.0, "nearest_km": 0, "mine": 11.0, "mine_sensors": 1}]
+    return q
+
+
+def req(trusted):
+    return _types.SimpleNamespace(state=_types.SimpleNamespace(share_trusted=trusted))
+
+
+NB.packs.stations = lambda: [{"source": "baliairdispatch", "radius": "BAD_RADIUS_KM", "pack": "bali-air-dispatch",
+                              "prefix": "bad-", "on": True, "attribution": ["Bali Air Dispatch"]}]
+said, kept = {}, {}
+for name, p in (("A", A), ("B", B)):
+    at(p)
+    NB.q = nb_q(p)
+    said[name] = _json.dumps(NB.nearby(req(False)), sort_keys=True, default=str)
+    kept[name] = NB.nearby(req(True))
+assert said["A"] == said["B"], "a stranger's /nearby is one answer for every point of the cell"
+_body = _json.loads(said["A"])
+assert 1 < len(_body["ring"]) < len(nearby_rows(A)), f"a stranger's ring is the stations every point of the cell keeps: {len(_body['ring'])}"
+assert all(s["km"] == int(s["km"]) and dp(s["lat"]) <= 3 and dp(s["lon"]) <= 3 for s in _body["ring"]), _body["ring"][:3]
+assert _body["nearest_km"] == min(s["km"] for s in _body["ring"]) and "source" not in _body["ring"][0], _body
+for p in (A, B):
+    for d in (3, 4, 7):
+        assert f"{p[0]:.{d}f}" not in said["A"] and f"{p[1]:.{d}f}" not in said["A"], f"a stranger's /nearby holds NODE_LAT, NODE_LON at {d} dp"
+assert kept["A"]["ring"] == [{k: v for k, v in r.items() if k != "source"} for r in nearby_rows(A)], \
+    "the household's token reads the ring as stored"
+try:
+    NB.nearby(req(False), audit=True)
+    raise AssertionError("a stranger's ?audit=1 must be refused")
+except NB.HTTPException as e:
+    assert e.status_code == 403 and "token" in e.detail, e.detail
+print(f"open: /nearby's ring is one answer for every point of the cell ({len(_body['ring'])} stations), and the audit needs the token")
+
+level("open")
+OBS = [{"sensor_id": "forecast-bmkg", "metric": "fc_temp", "value": 29.0, "ts": "2026-11-28T00:00:00+00:00", "name": "BMKG forecast",
+        "kind": "model", "scale": "community", "local": False, "cadence": "PT3H",
+        "meta": {"attribution": "BMKG", "adm4": "51.03.05.2002", "km_from_node": 0.19, "desa": "Ungasan"}},
+       {"sensor_id": "lab-x", "metric": "x", "value": 1.0, "ts": "2026-11-28T00:00:00+00:00", "name": "Lab", "kind": "facility",
+        "scale": "community", "local": False, "cadence": "P30D",
+        "meta": {"attribution": "fablabs.io", "distance_km": 3.3, "slug": "x", "host": "never.local"}},
+       {"sensor_id": "hydro-point", "metric": "river_m", "value": 5300.0, "ts": "2026-11-28T00:00:00+00:00", "name": "Rivers",
+        "kind": "model", "scale": "city", "local": False, "cadence": "P1D",
+        "meta": {"attribution": "HydroSHEDS", "sentence": "4.9 km to a river", "radius_km": 25}}]
+main.q = lambda sql, *a: [dict(r, meta=dict(r["meta"])) for r in OBS] if "FROM observations" in sql else []
+_o = lan.get("/observations").json()
+assert [r["meta"] for r in _o] == [{"attribution": "BMKG"}, {"attribution": "fablabs.io", "distance_km": 3.3, "slug": "x"},
+                                   {"attribution": "HydroSHEDS"}], _o
+assert local.get("/observations").json() == OBS and lan.get("/observations", headers=ADMIN).json() == OBS, \
+    "this machine and the token read meta as stored"
+print("open: /observations cuts meta to what /sensors keeps for a reader without a token")
+
+ALERTS = [{"id": 7, "ts": "2026-11-28T00:00:00+00:00", "rule_id": "fire/fire_near", "sensor_id": "firms-fires", "level": "info",
+           "text": "Satellites saw fire 76 km north-west of the house", "buttons": None, "acted_at": None}]
+main.q = lambda sql, *a: [dict(r) for r in ALERTS] if "FROM alerts" in sql else []
+_a = lan.get("/alerts").json()
+assert _a == [dict(ALERTS[0], text=None)], f"a reader without a token gets no alert text: {_a}"
+assert local.get("/alerts").json() == ALERTS and lan.get("/alerts", headers=ADMIN).json() == ALERTS, "the household reads its texts"
+print("open: /alerts gives a reader without a token every alert and no text")
+
+# /report/latest: a reader without a token gets no text from a report written before the cut (main.cut_at), or from
+# any report when no cut is recorded; one written after keeps its text, and the household reads every text.
+from datetime import datetime as _dt, timezone as _tz  # noqa: E402
+REPORT = {"id": 3, "ts": "2026-11-28T09:00:00+00:00", "due_local": None, "window_hours": 24, "depth": "full", "rung": "template",
+          "text": "The nearest clinic is 900 m away.", "sent": True, "held_quiet": False, "fallback_reason": None}
+_db0, _cut0 = main.db, main.cut_at
+main.q = lambda sql, *a: [dict(REPORT)] if "FROM reports" in sql else []
+
+
+class _NoCur:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def cursor(self): return self
+
+
+main.db = lambda: _NoCur()
+for cut, stranger in ((_dt(2026, 11, 28, 12, tzinfo=_tz.utc), None), (None, None), (_dt(2026, 11, 28, 6, tzinfo=_tz.utc), REPORT["text"])):
+    main.cut_at = lambda cur, _c=cut: _c
+    assert lan.get("/report/latest").json()["text"] == stranger, f"a reader without a token, cut at {cut}"
+    assert lan.get("/report/latest", headers=ADMIN).json()["text"] == REPORT["text"] and local.get("/report/latest").json()["text"] == REPORT["text"], \
+        "the household reads every report's text"
+main.db, main.cut_at = _db0, _cut0
+print("open: /report/latest gives a reader without a token no text from a report written before the cut")
 main.packs.stations, main.q, main.packs.module = _stations0, _sensors0, _module0
 at((-8.6478291, 115.1385412))
 
@@ -630,6 +773,8 @@ print("storage and machine: the keeper's, refused to the LAN at every level")
 # app/firmware.py has kept a copy, and the site's addresses only before that.
 import tempfile as _wbtf
 _wbout, main.OUT = main.OUT, _P(_wbtf.mkdtemp())
+_wbkind = os.environ.get("NODE_KIND"); os.environ["NODE_KIND"] = "community"   # the workbench is a community node's
+_wbin = dict(main._INDOOR); main._INDOOR.update(at=1e12, ids=set(), names=set())   # a community node reads its indoor ids before answering JSON
 _dt = re.findall(r"^  (\w+): \['([^']+)'", open("app/static/doors-data.js").read().split("const DTABS = {")[1].split("};")[0], re.M)
 assert ("workbench", "Workbench") in _dt, "the workbench must be one of the Data door's tabs (DTABS in doors-data.js)"
 assert 'id="d-workbench"' in open("app/static/doors.html").read(), "doors.html must hold the Workbench tab's section"
@@ -660,6 +805,8 @@ assert lan.get("/static/firmware/meshtastic/2.7/fw.uf2").content == b"uf2", "a k
 for _bad in ("/static/firmware/..%2F..%2Fetc%2Fpasswd", "/static/firmware/meshtastic", "/static/firmware/nothing.bin"):
     assert lan.get(_bad).status_code == 404, f"{_bad} must not be served"
 main.OUT = _wbout
+main._INDOOR.update(_wbin)
+os.environ.pop("NODE_KIND", None) if _wbkind is None else os.environ.update(NODE_KIND=_wbkind)
 level("off")
 print("workbench: the Data door's tab, offline flasher and firmware, answers at every level, /tester redirects")
 

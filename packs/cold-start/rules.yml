@@ -11,6 +11,10 @@
     en: "🛰️ What a European air model thinks your air is like today.\n\nIt is a model, not a sensor at your address, and it sees your whole district as one square. A sensor at your window will disagree with it, sometimes a lot."
     id: "🛰️ Perkiraan model udara Eropa tentang udara Anda hari ini.\n\nIni model, bukan sensor di alamat Anda, dan model melihat seluruh kecamatan sebagai satu kotak. Sensor di jendela Anda akan berbeda, kadang jauh."
     es: "🛰️ Lo que un modelo europeo del aire cree de tu aire hoy.\n\nEs un modelo, no un sensor en tu dirección, y ve todo tu distrito como un solo cuadro. Un sensor en tu ventana le llevará la contraria, a veces mucho."
+  community:                # said by a community node, to a place, never to a household
+    en: "🛰️ What a European air model thinks the air here is like today.\n\nIt is a model and it sees the whole district as one square. The stations on the ground will disagree with it, sometimes a lot."
+    id: "🛰️ Perkiraan model udara Eropa tentang udara di sini hari ini.\n\nIni model, dan ia melihat seluruh kecamatan sebagai satu kotak. Stasiun di lapangan akan berbeda, kadang jauh."
+    es: "🛰️ Lo que un modelo europeo del aire cree del aire de aquí hoy.\n\nEs un modelo y ve todo el distrito como un solo cuadro. Las estaciones sobre el terreno le llevarán la contraria, a veces mucho."
 
 - id: hotter_than_normal
   level: info
@@ -40,3 +44,7 @@
     en: "📏 Your sensor and a European air model disagree about your air.\n\nThe model sees a whole district; your sensor sees your street. When they differ by this much, the model is missing something local: burning, traffic, a kitchen.\n\nThat gap is what a sensor at your address is for."
     id: "📏 Sensor Anda dan model udara Eropa tidak sepakat soal udara Anda.\n\nModel melihat satu kecamatan; sensor Anda melihat jalan Anda. Kalau bedanya sebesar ini, model melewatkan sesuatu yang lokal: pembakaran, lalu lintas, dapur.\n\nSelisih itulah gunanya sensor di alamat Anda."
     es: "📏 Tu sensor y un modelo europeo del aire no se ponen de acuerdo sobre tu aire.\n\nEl modelo ve un distrito entero; tu sensor ve tu calle. Cuando difieren tanto, al modelo se le escapa algo local: quemas, tráfico, una cocina.\n\nPara eso sirve un sensor en tu dirección: para esa diferencia."
+  community:                # said by a community node, to a place, never to a household
+    en: "📏 The stations here and a European air model disagree about the air.\n\nThe model sees a whole district, the stations see these streets. When they differ this much the model is missing something local: burning, traffic, a market.\n\nThat gap is why this place measures its own air."
+    id: "📏 Stasiun di sini dan model udara Eropa tidak sepakat soal udara.\n\nModel melihat satu kecamatan, stasiun melihat jalan-jalan ini. Kalau bedanya sebesar ini, model melewatkan sesuatu yang lokal: pembakaran, lalu lintas, pasar.\n\nSelisih itulah alasan tempat ini mengukur udaranya sendiri."
+    es: "📏 Las estaciones de aquí y un modelo europeo del aire no se ponen de acuerdo.\n\nEl modelo ve un distrito entero, las estaciones ven estas calles. Cuando difieren tanto, al modelo se le escapa algo local: quemas, tráfico, un mercado.\n\nPor esa diferencia este lugar mide su propio aire."

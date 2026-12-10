@@ -1,5 +1,5 @@
 # Updating
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 One command brings the node to the published release. Your settings, readings, backups, exports and the packs you
 added stay.
@@ -27,8 +27,9 @@ planetai update
    `smartcitizen`, `airgradient`, `purpleair`, `air-quality` and `bali-air-dispatch` where their switch is on, the
    pack of each issue `NODE_ISSUES` names (`water` brings `terrain`, `energy` brings `energy`), and `things` and `eyes` always. It takes `trust`
    out, since it is core now, unless it was the only pack listed. An empty list is every pack and is left alone.
+   If an older node left `NODE_KIND` in the settings table, it moves to `.env` here.
 5. **Rebuilds and restarts**, and on a node with the Reticulum bridge on, fetches the bridge at the commit this
-   release pins and rebuilds it; a bridge that does not build keeps running the one it had. Then it waits until the app answers, up to a minute, and checks the database, the app, the readings, the views and the packs, prints the schema
+   release pins and rebuilds it; a bridge that does not build keeps running the one it had. A node with the `models` profile rebuilds that image too, with the same rule, and a LoRa gateway running as a service on the machine is restarted. Then it waits until the app answers, up to a minute, and checks the database, the app, the readings, the views and the packs, prints the schema
    before and after, and ends on `updated. Nothing was lost:` with the counts of readings, alerts and actions. On the way it adds, once, the
 crontab line that Install on Set up › Packs needs (`planetai packs cron`).
 6. **Runs `planetai doctor`**, ending with **To finish setting up**. In a terminal it offers to do the first item,

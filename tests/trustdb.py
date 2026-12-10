@@ -44,7 +44,7 @@ def _schema() -> str:
 def _init_sql() -> str:
     sql = _schema()
     out = []
-    for t in ("sensors", "readings", "channel_roles", "readings_1h_done"):
+    for t in ("sensors", "readings", "channel_roles", "readings_1h_done", "children"):
         m = re.search(rf"CREATE TABLE IF NOT EXISTS {t} \(.*?\n\);", sql, re.S)
         out.append(m.group(0).replace("JSONB", "JSON"))
     out.append(re.search(r"CREATE VIEW readings_1h AS.*?;", sql, re.S).group(0))
@@ -82,8 +82,8 @@ def readings(sensor: str | None = None, metric: str | None = None) -> list[tuple
 
 
 def sensors() -> list[tuple]:
-    """The five kits as node #1 held them. `local` is TRUE for all five: the live node had Ungasan Kit and BAYU NEW
-    ENCLOSURE local when it named them at 21:17, though the 21:43 dump has them FALSE — planetai-design/node-docs/archive/handoffs/HANDOFF_trust.md (c)."""
+    """The five kits as node #1 held them. `local` is TRUE for all five: the live node had Sensor 5 and Sensor 2
+    local when it named them at 21:17, though the 21:43 dump has them FALSE — planetai-design/node-docs/archive/handoffs/HANDOFF_trust.md (c)."""
     return sensors_from(os.path.join(ROOT, "tests/data/node1-sensors.tsv"))
 
 
@@ -194,6 +194,11 @@ class Node:
             # the node's coordinates reach a rule through Postgres session settings; DuckDB has none.
             sql = (sql.replace("current_setting('planetai.lat')::float", str(lat))
                       .replace("current_setting('planetai.lon')::float", str(lon)))
+            if "planetai.clat" in sql:          # the middle of the node's res-8 cell, as app/db.py sets it
+                import ground  # noqa: PLC0415; only the replays that read it have app/ on their path
+                clat, clon = ground.middle(lat, lon)
+                sql = (sql.replace("current_setting('planetai.clat')::float", str(clat))
+                          .replace("current_setting('planetai.clon')::float", str(clon)))
         cur = self.con.execute(sql)
         cols = [d[0] for d in cur.description]
         return [dict(zip(cols, row)) for row in cur.fetchall()]
