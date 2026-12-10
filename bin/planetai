@@ -1185,7 +1185,7 @@ reticulum_fetch() {
   [[ "$(cat reticulum/.ref 2>/dev/null)" == "$RETICULUM_REF" ]] && return 0
   local tmp; tmp="$(mktemp -d)"
   if ! { curl -fsSL "https://codeload.github.com/$RETICULUM_REPO/tar.gz/$RETICULUM_REF" -o "$tmp/r.tgz" \
-         && tar xzf "$tmp/r.tgz" -C "$tmp" 2>>"$LOG" && [[ -f "$tmp/planetai-reticulum-$RETICULUM_REF/Dockerfile" ]]; }; then
+         && tar xzf - -C "$tmp" < "$tmp/r.tgz" 2>>"$LOG" && [[ -f "$tmp/planetai-reticulum-$RETICULUM_REF/Dockerfile" ]]; }; then
     rm -rf "$tmp"; fail "could not download the bridge, $RETICULUM_REPO at ${RETICULUM_REF:0:12}"
   fi
   rm -rf reticulum && mv "$tmp/planetai-reticulum-$RETICULUM_REF" reticulum && echo "$RETICULUM_REF" > reticulum/.ref
@@ -1482,7 +1482,7 @@ print(e[0].get("source", ""), e[0].get("commit", "-"), e[0].get("status", "liste
   local tmp; tmp="$(mktemp -d)"; trap "rm -rf '$tmp'" EXIT   # expanded now: at exit, the local is gone
   curl -fsSL "https://codeload.github.com/$owner/$repo/tar.gz/$sha" -o "$tmp/p.tgz" \
     || fail "could not download $owner/$repo at ${sha:0:12}"
-  mkdir "$tmp/all"; tar xzf "$tmp/p.tgz" -C "$tmp/all" 2>>"$LOG" || fail "the download of $owner/$repo is not a readable archive"
+  mkdir "$tmp/all"; tar xzf - -C "$tmp/all" < "$tmp/p.tgz" 2>>"$LOG" || fail "the download of $owner/$repo is not a readable archive"
   local top; top="$(ls "$tmp/all")"
   [[ -n "$top" && "$top" != *$'\n'* ]] || fail "the archive of $owner/$repo does not have the one folder GitHub's archives have"
   local from="$tmp/all/$top${path:+/$path}"
