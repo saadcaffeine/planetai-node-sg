@@ -67,13 +67,13 @@ jobs:
     runs-on: macos-15
     env:
       DESIGN_KEY: ${{ secrets.PLANETAI_DESIGN_DEPLOY_KEY }}
-      FORK: ${{ github.event.pull_request.head.repo.fork || false }}
+      FORK: ${{ github.event.repository.fork || github.event.pull_request.head.repo.fork || false }}
     steps:
       - uses: actions/checkout@v4
       - name: the deploy key for planetai-design
         run: |
           [ -n "$DESIGN_KEY" ] && exit 0
-          if [ "$FORK" = "true" ]; then echo "::notice::a fork's pull request gets no secrets; the visual gate did not run"; exit 0; fi
+          if [ "$FORK" = "true" ]; then echo "::notice::a fork push or pull request gets no upstream deploy key; the visual gate did not run"; exit 0; fi
           echo "::error::PLANETAI_DESIGN_DEPLOY_KEY is not set, so the visual gate cannot check out planetai-design"; exit 1
       - name: the design commit the frozen layer is pinned to
         id: pin
